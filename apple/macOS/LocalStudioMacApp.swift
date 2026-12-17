@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// `Local Studio --selftest-generate <model folder> <output.png>` generates one image and quits.
+/// `Abo Adel --selftest-generate <model folder> <output.png>` generates one image and quits.
 /// Lets the native Core ML path be checked from a terminal without clicking through the UI.
 enum SelfTest {
     static func runIfRequested() {

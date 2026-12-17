@@ -42,7 +42,7 @@ targets:
     info:
       path: macOS/Info.plist
       properties:
-        CFBundleDisplayName: Local Studio
+        CFBundleDisplayName: Abo Adel
         CFBundleLocalizations: [en, ar]
         CFBundleAllowMixedLocalizations: true
         LSApplicationCategoryType: public.app-category.graphics-design
@@ -60,7 +60,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.portableaistudio.localstudio
-        PRODUCT_NAME: Local Studio
+        PRODUCT_NAME: Abo Adel
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
@@ -81,7 +81,7 @@ targets:
     info:
       path: iOS/Info.plist
       properties:
-        CFBundleDisplayName: Local Studio
+        CFBundleDisplayName: Abo Adel
         CFBundleLocalizations: [en, ar]
         CFBundleAllowMixedLocalizations: true
         UILaunchScreen: {}
@@ -92,7 +92,7 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSPhotoLibraryAddUsageDescription: Saves the images you create to your photo library.
-        NSLocalNetworkUsageDescription: Connects to the Local Studio running on your Mac.
+        NSLocalNetworkUsageDescription: Connects to the Abo Adel studio running on your Mac.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     entitlements:
@@ -103,6 +103,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.portableaistudio.localstudio.ios
-        PRODUCT_NAME: Local Studio
+        PRODUCT_NAME: Abo Adel
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: ""

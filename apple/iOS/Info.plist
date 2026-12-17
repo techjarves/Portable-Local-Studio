@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Local Studio</string>
+	<string>Abo Adel</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -35,7 +35,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connects to the Local Studio running on your Mac.</string>
+	<string>Connects to the Abo Adel studio running on your Mac.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Saves the images you create to your photo library.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
