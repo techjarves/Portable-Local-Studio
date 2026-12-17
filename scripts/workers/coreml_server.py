@@ -2,6 +2,7 @@
 import argparse
 import base64
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -180,6 +181,85 @@ def latest_png(root: Path) -> Path:
     return images[0]
 
 
+def load_vae_encoder(resources: Path, sources: str, compute_unit: str):
+    """The optional VAEEncoder next to the other Core ML models; it is what makes image-to-image
+    possible. Returns None when the model folder does not include one."""
+    from python_coreml_stable_diffusion.coreml_model import CoreMLModel
+    names = (["VAEEncoder.mlmodelc", "vae_encoder.mlmodelc"] if sources == "compiled"
+             else ["VAEEncoder.mlpackage", "vae_encoder.mlpackage"])
+    for name in names:
+        candidate = resources / name
+        if candidate.exists():
+            try:
+                print(f"[coreml-npu] Loading VAE encoder for image-to-image: {candidate.name}", flush=True)
+                return CoreMLModel(str(candidate), compute_unit, sources=sources)
+            except Exception as exc:
+                print(f"[coreml-npu] VAE encoder could not be loaded, image-to-image disabled: {exc}", flush=True)
+                return None
+    print("[coreml-npu] No VAEEncoder in this model folder; image-to-image is not available for it.", flush=True)
+    return None
+
+
+def prepare_init_image(data_b64: str, width: int, height: int):
+    """Base64 image -> float16 array shaped (1, 3, height, width) in [-1, 1], center-cropped to fit."""
+    import io
+    from PIL import Image, ImageOps
+    raw = base64.b64decode(re.sub(r"^data:[^;]+;base64,", "", data_b64))
+    image = Image.open(io.BytesIO(raw))
+    image = ImageOps.exif_transpose(image).convert("RGB")
+    image = ImageOps.fit(image, (width, height), method=Image.LANCZOS)
+    array = np.asarray(image).astype(np.float32) / 127.5 - 1.0
+    return np.transpose(array, (2, 0, 1))[None].astype(np.float16)
+
+
+def generate_img2img(pipe, encoder, init_image_b64, prompt, negative_prompt, steps, guidance, strength):
+    """Image-to-image for the Core ML pipeline, which only ships text-to-image: encode the picture,
+    add noise for the chosen strength, then run the normal denoising loop from that point."""
+    import torch
+    strength = min(max(float(strength), 0.05), 1.0)
+    do_cfg = guidance > 1.0
+
+    text_embeddings, _ = pipe._encode_prompt(
+        prompt=prompt, prompt_2=None, do_classifier_free_guidance=do_cfg,
+        negative_prompt=negative_prompt, negative_prompt_2=None,
+    )
+
+    pixels = prepare_init_image(init_image_b64, pipe.width, pipe.height)
+    encoded = np.array(encoder(z=pixels)["latent"], dtype=np.float32)
+    if encoded.shape[1] == 8:      # mean + logvar: use the mean
+        encoded = encoded[:, :4]
+    init_latents = encoded * 0.18215
+
+    pipe.scheduler.set_timesteps(steps)
+    init_steps = max(1, min(int(steps * strength), steps))
+    timesteps = pipe.scheduler.timesteps[steps - init_steps:]
+    noise = np.random.randn(*init_latents.shape).astype(np.float32)
+    latents = pipe.scheduler.add_noise(
+        torch.from_numpy(init_latents), torch.from_numpy(noise), timesteps[:1]
+    ).numpy()
+
+    extra_step_kwargs = pipe.prepare_extra_step_kwargs(0.0)
+    for t in timesteps:
+        model_input = np.concatenate([latents] * 2) if do_cfg else latents
+        model_input = pipe.scheduler.scale_model_input(model_input, t)
+        if isinstance(model_input, torch.Tensor):
+            model_input = model_input.numpy()
+        timestep = np.array([t, t] if do_cfg else [t], np.float16)
+        noise_pred = pipe.unet(
+            sample=model_input.astype(np.float16),
+            timestep=timestep,
+            encoder_hidden_states=text_embeddings.astype(np.float16),
+        )["noise_pred"]
+        if do_cfg:
+            uncond, cond = np.split(noise_pred, 2)
+            noise_pred = uncond + guidance * (cond - uncond)
+        latents = pipe.scheduler.step(
+            torch.from_numpy(noise_pred), t, torch.from_numpy(latents), **extra_step_kwargs
+        ).prev_sample.numpy()
+
+    return pipe.numpy_to_pil(pipe.decode_latents(latents))[0]
+
+
 class CoreMLServerState:
     def __init__(self, model: Path, steps: int, cfg_scale: float):
         self.model = model
@@ -216,6 +296,7 @@ class CoreMLServerState:
             compute_unit=compute_unit,
             sources=sources
         )
+        self.vae_encoder = load_vae_encoder(self.resources, sources, compute_unit)
         print("[coreml-npu] Core ML models loaded successfully.", flush=True)
 
 
@@ -237,6 +318,7 @@ def make_handler(state: CoreMLServerState):
                     "model": str(state.model),
                     "resources": str(state.resources),
                     "model_version": state.model_version,
+                    "img2img": state.vae_encoder is not None,
                     "uptime_sec": round(time.time() - state.started_at, 1),
                 })
                 return
@@ -253,7 +335,7 @@ def make_handler(state: CoreMLServerState):
             json_response(self, 404, {"ok": False, "error": "Unknown endpoint"})
 
         def do_POST(self):
-            if self.path != "/v1/images/generations":
+            if self.path.split("?")[0] not in ("/v1/images/generations", "/sdapi/v1/txt2img", "/sdapi/v1/img2img"):
                 json_response(self, 404, {"ok": False, "error": "Unknown endpoint"})
                 return
 
@@ -293,17 +375,27 @@ def make_handler(state: CoreMLServerState):
                 np.random.seed(seed)
 
                 # Thread safe execution of the in-memory pipeline
+                init_image = payload.get("image") or (payload.get("init_images") or [None])[0]
                 with state.lock:
-                    output = state.pipe(
-                        prompt=prompt,
-                        height=state.pipe.height,
-                        width=state.pipe.width,
-                        num_inference_steps=steps,
-                        guidance_scale=guidance,
-                        negative_prompt=negative_prompt if negative_prompt else None,
-                    )
-                
-                image = output.images[0]
+                    if init_image:
+                        if state.vae_encoder is None:
+                            raise ValueError("This Core ML model has no VAEEncoder, so image-to-image is not available. Use a model folder that includes VAEEncoder.mlmodelc.")
+                        strength = payload.get("denoising_strength") or payload.get("strength") or 0.7
+                        print(f"[coreml-npu] image-to-image, strength {strength}", flush=True)
+                        image = generate_img2img(
+                            state.pipe, state.vae_encoder, init_image, prompt,
+                            negative_prompt if negative_prompt else None, steps, guidance, strength,
+                        )
+                    else:
+                        output = state.pipe(
+                            prompt=prompt,
+                            height=state.pipe.height,
+                            width=state.pipe.width,
+                            num_inference_steps=steps,
+                            guidance_scale=guidance,
+                            negative_prompt=negative_prompt if negative_prompt else None,
+                        )
+                        image = output.images[0]
 
                 # Convert to base64 PNG
                 import io

@@ -215,7 +215,8 @@ function Generator({
   };
 
   React.useEffect(() => {
-    if (constraints.backendType === "apple-npu" || constraints.backendType === "openvino-npu") {
+    // Core ML supports image-to-image when the model folder has a VAEEncoder; OpenVINO is text-to-image only
+    if (constraints.backendType === "openvino-npu") {
       setBaseImage(null);
     }
   }, [constraints.backendType]);
@@ -647,7 +648,8 @@ function Generator({
   const isBusy = isGenerating || isCancelling || isRestartingBackend || isPickerLoading;
   // The stage only takes over for generating (and loading that a generate started)
   const stageBusy = isGenerating || isCancelling || isRestartingBackend;
-  const isNpuBackend = constraints.backendType === "apple-npu" || constraints.backendType === "openvino-npu";
+  // Backends without image-to-image (the base image button and "use as base image" are hidden)
+  const isNpuBackend = constraints.backendType === "openvino-npu";
   const isOpenVinoNpu = constraints.backendType === "openvino-npu";
   const maxSteps = isOpenVinoNpu ? 8 : 60;
 
