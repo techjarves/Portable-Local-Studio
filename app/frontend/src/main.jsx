@@ -5,9 +5,13 @@ import "@fontsource-variable/inter";
 // (src/styles/*.css) comes later in the cascade and can refine the shared classes
 import "./App.css";
 import App from "./App";
+import { I18nProvider } from "./i18n";
+import "./styles/rtl.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <App />
+    <I18nProvider>
+      <App />
+    </I18nProvider>
   </React.StrictMode>,
 );

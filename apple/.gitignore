@@ -1,0 +1,7 @@
+# Models copied in by scripts/bundle-models.sh (hundreds of MB; never commit)
+BundledModels/*
+!BundledModels/.gitkeep
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/

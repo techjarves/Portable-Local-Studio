@@ -41,6 +41,7 @@ import {
   listLocalModels,
   normalizeModel
 } from "../services/api";
+import { useI18n } from "../i18n";
 import "../styles/images.css";
 
 // Common sizes: the standard set suits SD 1.5 models, the large set suits SDXL / Flux.
@@ -117,6 +118,7 @@ function Generator({
   specs,
   textSettings,
 }) {
+  const { t } = useI18n();
   const [outputImage, setOutputImage] = useState(null);
   const [outputSeed, setOutputSeed] = useState(null);
   const [genDuration, setGenDuration] = useState(null);
@@ -152,8 +154,8 @@ function Generator({
         const models = await listLlmModels();
         if (models.length === 0) {
           showAlert({
-            title: "No Text Models",
-            message: "You haven't downloaded any text models yet. Please go to the 'Model Manager' or 'Text Chat' tab to download a GGUF model first.",
+            title: t("No Text Models"),
+            message: t("You haven't downloaded any text models yet. Please go to the 'Model Manager' or 'Text Chat' tab to download a GGUF model first."),
             danger: true
           });
           setIsEnhancing(false);
@@ -164,10 +166,10 @@ function Generator({
         targetModel = models.some(m => m.filename === savedLlm) ? savedLlm : models[0]?.filename;
         
         const confirm = await showConfirm({
-          title: "Load Text Model?",
-          message: `Enhancing your prompt requires loading the local text model "${targetModel}". This will temporarily unload the image model from memory. Do you want to proceed?`,
-          confirmLabel: "Load & Enhance",
-          cancelLabel: "Cancel"
+          title: t("Load Text Model?"),
+          message: t("Enhancing your prompt requires loading the local text model \"{model}\". This will temporarily unload the image model from memory. Do you want to proceed?", { model: targetModel }),
+          confirmLabel: t("Load & Enhance"),
+          cancelLabel: t("Cancel")
         });
         
         if (!confirm) {
@@ -203,7 +205,7 @@ function Generator({
       setPrompt(cleanResponse);
     } catch (err) {
       showAlert({
-        title: "Prompt Enhancement Failed",
+        title: t("Prompt Enhancement Failed"),
         message: err.message || String(err),
         danger: true
       });
@@ -223,12 +225,12 @@ function Generator({
     e.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setErrorMsg("That file is not an image. Choose a PNG, JPG, or WEBP file.");
+      setErrorMsg(t("That file is not an image. Choose a PNG, JPG, or WEBP file."));
       return;
     }
     const reader = new FileReader();
     reader.onload = () => setBaseImage(reader.result);
-    reader.onerror = () => setErrorMsg("Could not read the selected image file.");
+    reader.onerror = () => setErrorMsg(t("Could not read the selected image file."));
     reader.readAsDataURL(file);
   };
 
@@ -285,7 +287,7 @@ function Generator({
           if (status.loading) {
             setRestartLoadProgress({
               progress: status.loading.progress || 0,
-              phase: status.loading.phase || "Loading model...",
+              phase: status.loading.phase || t("Loading model..."),
               speed: status.loading.speed || "",
               current: status.loading.current || 0,
               total: status.loading.total || 0,
@@ -302,18 +304,18 @@ function Generator({
             break;
           }
           if (!status.running && !status.loading?.active && i > 3) {
-            crashError = "The backend process terminated immediately on startup.";
+            crashError = t("The backend process terminated immediately on startup.");
             break;
           }
           await new Promise((r) => setTimeout(r, 500));
         }
 
         if (!isReady) {
-          throw new Error(crashError || "Backend server failed to start after applying configuration changes.");
+          throw new Error(crashError || t("Backend server failed to start after applying configuration changes."));
         }
       } catch (err) {
         console.error("Failed to restart backend:", err);
-        setErrorMsg(err.message || "Failed to sync settings with backend.");
+        setErrorMsg(err.message || t("Failed to sync settings with backend."));
         setLoading(false);
         return false;
       }
@@ -532,11 +534,11 @@ function Generator({
         savedOutput = await saveGeneratedOutput(result.image, metadata);
         savedUrl = savedOutput.url;
         if (!savedUrl) {
-          throw new Error("The local server saved the image but did not return a file URL.");
+          throw new Error(t("The local server saved the image but did not return a file URL."));
         }
       } catch (saveErr) {
         console.error("Generated image could not be saved:", saveErr);
-        throw new Error(`Image generated but could not be saved to USB: ${saveErr.message || saveErr}`);
+        throw new Error(t("Image generated but could not be saved to USB: {error}", { error: saveErr.message || saveErr }));
       }
 
       setOutputImage(savedUrl);
@@ -558,7 +560,7 @@ function Generator({
         console.log("Generation request was aborted by the user");
       } else {
         console.error("Generation failed:", e);
-        setErrorMsg(e.message || "Generation failed. Try again.");
+        setErrorMsg(e.message || t("Generation failed. Try again."));
       }
       if (timerRef.current) clearInterval(timerRef.current);
     } finally {
@@ -570,9 +572,9 @@ function Generator({
   // Stop/Cancel Generation Handler
   const handleCancelGeneration = async () => {
     if (await showConfirm({
-      title: "Stop Generation?",
-      message: "The current image generation will be cancelled and the local model server may restart.",
-      confirmLabel: "Stop",
+      title: t("Stop Generation?"),
+      message: t("The current image generation will be cancelled and the local model server may restart."),
+      confirmLabel: t("Stop"),
       danger: true,
     })) {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -714,7 +716,7 @@ function Generator({
     try {
       await stopLlm();
     } catch (err) {
-      setErrorMsg(`Couldn't unload the text model: ${err.message || err}`);
+      setErrorMsg(t("Couldn't unload the text model: {error}", { error: err.message || err }));
       return;
     }
     handleGenerate();
@@ -725,6 +727,8 @@ function Generator({
   // need load-time overrides that only Models applies, so those open Models instead.
   const handlePickModel = async (model) => {
     setOpenMenu(null);
+    // Add-ons (LoRA) and diffusion-only checkpoints can't be loaded on their own
+    if (model.unsupported) return;
     const needsModelsScreen = model.format === "CoreML" || ["apple-npu", "openvino-npu"].includes(model.backendType);
     if (needsModelsScreen || !setActiveModel) {
       setActiveTab?.("models");
@@ -743,11 +747,11 @@ function Generator({
 
     if (otherImage || chatModel) {
       const confirmed = await showConfirm({
-        title: otherImage ? "Switch image model?" : "Unload the chat model?",
+        title: otherImage ? t("Switch image model?") : t("Unload the chat model?"),
         message: otherImage
-          ? `${modelDisplayName(otherImage)} is loaded. It will be unloaded to load ${modelDisplayName(model.filename)}.`
-          : `${modelDisplayName(chatModel)} is loaded for chat. Only one large model can run at a time, so it will be unloaded to load ${modelDisplayName(model.filename)}. You can load it again from chat later.`,
-        confirmLabel: "Unload and load",
+          ? t("{current} is loaded. It will be unloaded to load {next}.", { current: modelDisplayName(otherImage), next: modelDisplayName(model.filename) })
+          : t("{current} is loaded for chat. Only one large model can run at a time, so it will be unloaded to load {next}. You can load it again from chat later.", { current: modelDisplayName(chatModel), next: modelDisplayName(model.filename) }),
+        confirmLabel: t("Unload and load"),
       });
       if (!confirmed) return;
     }
@@ -759,7 +763,7 @@ function Generator({
       if (chatModel) await stopLlm();
     } catch (err) {
       setIsPickerLoading(false);
-      setErrorMsg(`Couldn't unload ${modelDisplayName(otherImage || chatModel)}: ${err.message || err}`);
+      setErrorMsg(t("Couldn't unload {name}: {error}", { name: modelDisplayName(otherImage || chatModel), error: err.message || err }));
       return;
     }
     await prepareImageBackend(model.filename, { quiet: true });
@@ -929,7 +933,7 @@ function Generator({
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error("Could not read the image."));
+        reader.onerror = () => reject(new Error(t("Could not read the image.")));
         reader.readAsDataURL(blob);
       });
       setBaseImage(dataUrl);
@@ -938,7 +942,7 @@ function Generator({
       setTimeout(() => textareaRef.current?.focus(), 0);
     } catch (err) {
       console.error("Failed to use image as base:", err);
-      setErrorMsg("Could not use that image as the base image. Try adding it with the + button.");
+      setErrorMsg(t("Could not use that image as the base image. Try adding it with the + button."));
     }
   };
 
@@ -946,9 +950,11 @@ function Generator({
     if (items.length === 0) return false;
     const count = items.length;
     const confirmed = await showConfirm({
-      title: count === 1 ? "Delete image?" : `Delete ${count} images?`,
-      message: `This removes the image${count === 1 ? "" : "s"} and ${count === 1 ? "its" : "their"} metadata from your drive.`,
-      confirmLabel: "Delete",
+      title: count === 1 ? t("Delete image?") : t("Delete {count} images?", { count }),
+      message: count === 1
+        ? t("This removes the image and its metadata from your drive.")
+        : t("This removes the images and their metadata from your drive."),
+      confirmLabel: t("Delete"),
       danger: true,
     });
     if (!confirmed) return false;
@@ -967,7 +973,7 @@ function Generator({
     } catch (err) {
       console.error("Failed to delete outputs:", err);
       showAlert({
-        title: "Could not delete",
+        title: t("Could not delete"),
         message: err.message || String(err),
         danger: true,
       });
@@ -1009,8 +1015,10 @@ function Generator({
   const modelLabel = activeModel && backendReady
     ? modelDisplayName(activeModel)
     : activeModel && (isRestartingBackend || isPickerLoading)
-    ? `Loading ${modelDisplayName(activeModel)}…${restartLoadProgress?.progress ? ` ${Math.round(restartLoadProgress.progress)}%` : ""}`
-    : "Select model";
+    ? restartLoadProgress?.progress
+      ? t("Loading {name}… {percent}%", { name: modelDisplayName(activeModel), percent: Math.round(restartLoadProgress.progress) })
+      : t("Loading {name}…", { name: modelDisplayName(activeModel) })
+    : t("Select model");
   const imageCount = generatedImages.length;
   const showProgressTile = stageBusy;
 
@@ -1018,7 +1026,7 @@ function Generator({
     <div
       className="images-progress-tile"
       role="group"
-      aria-label="Generation progress"
+      aria-label={t("Generation progress")}
       // Shaped like the image being made, so the result drops into the same frame
       style={{ aspectRatio: `${parseInt(constraints.width || 512)} / ${parseInt(constraints.height || 512)}` }}
     >
@@ -1026,14 +1034,14 @@ function Generator({
       {isRestartingBackend ? (
         <>
           <div className="images-progress-phase">
-            {restartLoadProgress?.phase || "Loading model"}
+            {restartLoadProgress?.phase || t("Loading model")}
           </div>
           <div className="images-progress-meta">
             {restartLoadProgress
               ? restartLoadProgress.total > 0
-                ? `${restartLoadProgress.current} / ${restartLoadProgress.total} tensors`
+                ? t("{current} / {total} tensors", { current: restartLoadProgress.current, total: restartLoadProgress.total })
                 : `${Math.round(restartLoadProgress.progress)}%`
-              : "Applying settings and starting the model"}
+              : t("Applying settings and starting the model")}
           </div>
           {restartLoadProgress && (
             <div className="images-progress-bar" aria-hidden="true">
@@ -1045,36 +1053,36 @@ function Generator({
           )}
           {restartLoadProgress && (restartLoadProgress.backendMode || restartLoadProgress.device) && (
             <div className="images-progress-meta">
-              {restartLoadProgress.backendMode || "Backend"}{restartLoadProgress.device ? ` · ${restartLoadProgress.device}` : ""}
+              {restartLoadProgress.backendMode || t("Backend")}{restartLoadProgress.device ? ` · ${restartLoadProgress.device}` : ""}
             </div>
           )}
         </>
       ) : isCancelling ? (
         <>
-          <div className="images-progress-phase">Stopping</div>
-          <div className="images-progress-meta">Reloading the model for the next image</div>
+          <div className="images-progress-phase">{t("Stopping")}</div>
+          <div className="images-progress-meta">{t("Reloading the model for the next image")}</div>
         </>
       ) : (
         <>
           <div
             className="images-progress-percent"
             title={[
-              `${elapsedTime}s elapsed`,
+              t("{secs}s elapsed", { secs: elapsedTime }),
               generationSpeed && generationSpeed !== "decoding" ? generationSpeed : "",
             ].filter(Boolean).join(" · ")}
           >
             {generationProgress}<span>%</span>
           </div>
           <div className="images-progress-phase">
-            {isDecoding ? "Decoding" : `Step ${currentStep} of ${constraints.steps}`}
+            {isDecoding ? t("Decoding") : t("Step {step} of {total}", { step: currentStep, total: constraints.steps })}
           </div>
           <div className="images-progress-meta">
-            {estimatedLeftTime > 0 ? `About ${estimatedLeftTime}s left` : `${elapsedTime}s`}
+            {estimatedLeftTime > 0 ? t("About {secs}s left", { secs: estimatedLeftTime }) : `${elapsedTime}s`}
           </div>
           {isCpuFallback && (
             <div className="images-progress-warning">
               <AlertTriangle size={14} aria-hidden="true" />
-              <span>Running on CPU</span>
+              <span>{t("Running on CPU")}</span>
             </div>
           )}
           <div className="images-progress-edge" aria-hidden="true">
@@ -1149,8 +1157,8 @@ function Generator({
 
   const itemMeta = (item) => [
     item.width && item.height ? `${item.width}×${item.height}` : null,
-    item.steps ? `${item.steps} steps` : null,
-    item.seed !== undefined && item.seed !== null ? `Seed ${item.seed}` : null,
+    item.steps ? t("{count} steps", { count: item.steps }) : null,
+    item.seed !== undefined && item.seed !== null ? t("Seed {seed}", { seed: item.seed }) : null,
     item.duration_sec ? `${Number(item.duration_sec).toFixed(1)}s` : null,
     item.model ? modelDisplayName(item.model) : null,
   ].filter(Boolean).join(" · ");
@@ -1250,19 +1258,19 @@ function Generator({
         <div className="chat-attachments">
           <div className="chat-attachment images-base-attachment">
             <img src={baseImage} alt="" className="chat-attachment-thumb" />
-            <span className="chat-attachment-name">Base image</span>
+            <span className="chat-attachment-name">{t("Base image")}</span>
             <button
               type="button"
               className="chat-attachment-remove"
               onClick={handleClearBaseImage}
               disabled={isBusy}
-              aria-label="Remove base image"
+              aria-label={t("Remove base image")}
             >
               <X size={14} aria-hidden="true" />
             </button>
           </div>
-          <label className="images-strength" title="Lower stays closer to your image; higher gives more freedom. 0.7 is a good start.">
-            <span className="images-strength-label">Strength</span>
+          <label className="images-strength" title={t("Lower stays closer to your image; higher gives more freedom. 0.7 is a good start.")}>
+            <span className="images-strength-label">{t("Strength")}</span>
             <input
               type="range"
               min="0.1"
@@ -1271,7 +1279,7 @@ function Generator({
               value={constraints.denoisingStrength}
               onChange={(e) => setConstraints((prev) => ({ ...prev, denoisingStrength: parseFloat(e.target.value) }))}
               disabled={isBusy}
-              aria-label="Transformation strength"
+              aria-label={t("Transformation strength")}
             />
             <span className="images-strength-value">{Number(constraints.denoisingStrength).toFixed(2)}</span>
           </label>
@@ -1290,8 +1298,8 @@ function Generator({
               submit();
             }
           }}
-          placeholder={activeModel && backendReady ? "Describe an image" : "Describe an image, then select a model to load"}
-          aria-label="Image prompt"
+          placeholder={activeModel && backendReady ? t("Describe an image") : t("Describe an image, then select a model to load")}
+          aria-label={t("Image prompt")}
           rows={2}
         />
 
@@ -1314,8 +1322,8 @@ function Generator({
                   className="chat-composer-icon-btn"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isBusy}
-                  aria-label={baseImage ? "Replace base image" : "Add base image"}
-                  title="Start from one of your own images"
+                  aria-label={baseImage ? t("Replace base image") : t("Add base image")}
+                  title={t("Start from one of your own images")}
                 >
                   <Plus size={20} aria-hidden="true" />
                 </button>
@@ -1331,7 +1339,7 @@ function Generator({
                 disabled={isBusy}
                 aria-haspopup="menu"
                 aria-expanded={openMenu === "size"}
-                aria-label={`Image size ${constraints.width} by ${constraints.height}`}
+                aria-label={t("Image size {width} by {height}", { width: constraints.width, height: constraints.height })}
               >
                 <span>{sizeLabel(constraints.width, constraints.height)}</span>
                 <ChevronDown size={14} aria-hidden="true" />
@@ -1341,7 +1349,7 @@ function Generator({
                   {SIZE_GROUPS.map((group, groupIndex) => (
                     <React.Fragment key={group.label}>
                       {groupIndex > 0 && <div className="chat-model-menu-divider" />}
-                      <div className="chat-model-menu-label">{group.label}</div>
+                      <div className="chat-model-menu-label">{t(group.label)}</div>
                       {group.sizes.map((size) => {
                         const selected = constraints.width === size.width && constraints.height === size.height;
                         return (
@@ -1377,12 +1385,12 @@ function Generator({
                 aria-haspopup="dialog"
                 aria-expanded={openMenu === "steps"}
               >
-                <span>{constraints.steps} steps</span>
+                <span>{t("{count} steps", { count: constraints.steps })}</span>
               </button>
               {openMenu === "steps" && (
-                <div className="popover images-popover" role="dialog" aria-label="Steps">
+                <div className="popover images-popover" role="dialog" aria-label={t("Steps")}>
                   <div className="field">
-                    <label className="field-label" htmlFor="images-steps">Steps</label>
+                    <label className="field-label" htmlFor="images-steps">{t("Steps")}</label>
                     <div className="images-range-row">
                       <input
                         type="range"
@@ -1390,7 +1398,7 @@ function Generator({
                         max={maxSteps}
                         value={constraints.steps}
                         onChange={(e) => handleStepsChange(e.target.value)}
-                        aria-label="Steps slider"
+                        aria-label={t("Steps slider")}
                       />
                       <input
                         id="images-steps"
@@ -1402,7 +1410,7 @@ function Generator({
                         onChange={(e) => handleStepsChange(e.target.value)}
                       />
                     </div>
-                    <div className="field-hint">More steps add detail but take longer.</div>
+                    <div className="field-hint">{t("More steps add detail but take longer.")}</div>
                   </div>
                 </div>
               )}
@@ -1419,12 +1427,12 @@ function Generator({
                 aria-expanded={openMenu === "seed"}
               >
                 <Dices size={15} aria-hidden="true" />
-                <span>{seedIsRandom ? "Random seed" : `Seed ${constraints.seed}`}</span>
+                <span>{seedIsRandom ? t("Random seed") : t("Seed {seed}", { seed: constraints.seed })}</span>
               </button>
               {openMenu === "seed" && (
-                <div className="popover images-popover" role="dialog" aria-label="Seed">
+                <div className="popover images-popover" role="dialog" aria-label={t("Seed")}>
                   <div className="field">
-                    <span className="field-label">Seed</span>
+                    <span className="field-label">{t("Seed")}</span>
                     <div className="segmented">
                       <button
                         type="button"
@@ -1432,7 +1440,7 @@ function Generator({
                         aria-pressed={seedIsRandom}
                         onClick={() => updateConstraint("seed", -1)}
                       >
-                        Random
+                        {t("Random")}
                       </button>
                       <button
                         type="button"
@@ -1442,13 +1450,13 @@ function Generator({
                           if (seedIsRandom) updateConstraint("seed", Math.floor(Math.random() * 2147483647));
                         }}
                       >
-                        Fixed
+                        {t("Fixed")}
                       </button>
                     </div>
                   </div>
                   {!seedIsRandom && (
                     <div className="field">
-                      <label className="field-label" htmlFor="images-seed">Seed number</label>
+                      <label className="field-label" htmlFor="images-seed">{t("Seed number")}</label>
                       <input
                         id="images-seed"
                         type="number"
@@ -1456,7 +1464,7 @@ function Generator({
                         value={constraints.seed}
                         onChange={(e) => updateConstraint("seed", parseInt(e.target.value) || -1)}
                       />
-                      <div className="field-hint">The same seed and prompt give the same image.</div>
+                      <div className="field-hint">{t("The same seed and prompt give the same image.")}</div>
                     </div>
                   )}
                 </div>
@@ -1473,25 +1481,25 @@ function Generator({
                 aria-expanded={openMenu === "more"}
               >
                 <SlidersHorizontal size={15} aria-hidden="true" />
-                <span>More</span>
+                <span>{t("More")}</span>
               </button>
               {openMenu === "more" && (
-                <div className="popover images-popover images-popover-wide" role="dialog" aria-label="More settings">
+                <div className="popover images-popover images-popover-wide" role="dialog" aria-label={t("More settings")}>
                   <div className="field">
-                    <label className="field-label" htmlFor="images-negative">Negative prompt</label>
+                    <label className="field-label" htmlFor="images-negative">{t("Negative prompt")}</label>
                     <textarea
                       id="images-negative"
                       className="images-input images-textarea"
                       value={negativePrompt}
                       onChange={(e) => setNegativePrompt(e.target.value)}
-                      placeholder="Things to avoid, such as blurry, text, watermark"
+                      placeholder={t("Things to avoid, such as blurry, text, watermark")}
                       disabled={isBusy}
                       rows={3}
                     />
                   </div>
                   <div className="images-field-row">
                     <div className="field">
-                      <label className="field-label" htmlFor="images-sampler">Sampler</label>
+                      <label className="field-label" htmlFor="images-sampler">{t("Sampler")}</label>
                       <select
                         id="images-sampler"
                         className="images-input"
@@ -1505,7 +1513,7 @@ function Generator({
                       </select>
                     </div>
                     <div className="field">
-                      <label className="field-label" htmlFor="images-cfg">CFG scale</label>
+                      <label className="field-label" htmlFor="images-cfg">{t("CFG scale")}</label>
                       <input
                         id="images-cfg"
                         type="number"
@@ -1519,7 +1527,7 @@ function Generator({
                       />
                     </div>
                   </div>
-                  <div className="field-hint">How closely the image follows the prompt. Fast models work best near 1.</div>
+                  <div className="field-hint">{t("How closely the image follows the prompt. Fast models work best near 1.")}</div>
                   <button
                     type="button"
                     className="btn images-popover-link"
@@ -1528,7 +1536,7 @@ function Generator({
                       setActiveTab?.("settings");
                     }}
                   >
-                    Hardware and backend settings
+                    {t("Hardware and backend settings")}
                   </button>
                 </div>
               )}
@@ -1544,7 +1552,7 @@ function Generator({
                 disabled={isBusy}
                 aria-haspopup="menu"
                 aria-expanded={openMenu === "model"}
-                title={activeModel || "Choose an image model"}
+                title={activeModel || t("Choose an image model")}
               >
                 {isPickerLoading
                   ? <Loader2 size={14} className="images-picker-spin" aria-hidden="true" />
@@ -1554,30 +1562,36 @@ function Generator({
               </button>
               {openMenu === "model" && (
                 <div className="chat-model-menu" role="menu">
-                  <div className="chat-model-menu-label">Image models</div>
+                  <div className="chat-model-menu-label">{t("Image models")}</div>
                   {imageModels === null && (
                     <div className="chat-model-menu-item images-menu-static">
-                      <span className="chat-model-menu-name">Looking for models…</span>
+                      <span className="chat-model-menu-name">{t("Looking for models…")}</span>
                     </div>
                   )}
                   {imageModels?.length === 0 && (
                     <div className="chat-model-menu-item images-menu-static">
-                      <span className="chat-model-menu-name">No image models yet</span>
+                      <span className="chat-model-menu-name">{t("No image models yet")}</span>
                     </div>
                   )}
                   {imageModels?.map((model) => {
                     const isSelected = activeModel === model.filename;
+                    const unsupported = Boolean(model.unsupported);
                     return (
                       <button
                         type="button"
                         role="menuitem"
                         key={model.filename}
                         className={`chat-model-menu-item ${isSelected ? "selected" : ""}`}
-                        title={model.filename}
+                        title={unsupported ? `${model.filename}\n${model.unsupported}` : model.filename}
                         onClick={() => handlePickModel(model)}
+                        disabled={unsupported}
+                        aria-disabled={unsupported || undefined}
+                        style={unsupported ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
                       >
                         <span className="chat-model-menu-name">{modelDisplayName(model.filename)}</span>
-                        {isSelected && backendReady && <span className="chat-model-menu-badge">Loaded</span>}
+                        {unsupported
+                          ? <span className="chat-model-menu-badge">{t("Not supported")}</span>
+                          : isSelected && backendReady && <span className="chat-model-menu-badge">{t("Loaded")}</span>}
                       </button>
                     );
                   })}
@@ -1591,7 +1605,7 @@ function Generator({
                       setActiveTab?.("models");
                     }}
                   >
-                    Manage models
+                    {t("Manage models")}
                   </button>
                 </div>
               )}
@@ -1602,8 +1616,8 @@ function Generator({
                 type="button"
                 className="chat-composer-stop-btn"
                 onClick={handleCancelGeneration}
-                aria-label="Stop generating"
-                title="Stop generating"
+                aria-label={t("Stop generating")}
+                title={t("Stop generating")}
               >
                 <Square size={14} fill="currentColor" aria-hidden="true" />
               </button>
@@ -1613,8 +1627,8 @@ function Generator({
                 className="chat-composer-send-btn"
                 onClick={submit}
                 disabled={!canGenerate}
-                aria-label={baseImage ? "Generate from base image" : "Generate image"}
-                title={!(activeModel && backendReady) ? "Select a model first" : baseImage ? "Generate from base image" : "Generate image"}
+                aria-label={baseImage ? t("Generate from base image") : t("Generate image")}
+                title={!(activeModel && backendReady) ? t("Select a model first") : baseImage ? t("Generate from base image") : t("Generate image")}
               >
                 <ArrowUp size={18} aria-hidden="true" />
               </button>
@@ -1631,7 +1645,7 @@ function Generator({
         {stageItem && !isBusy && (
           <button type="button" className="btn images-back" onClick={() => setStageUrl(null)}>
             <LayoutGrid size={15} aria-hidden="true" />
-            <span>All images</span>
+            <span>{t("All images")}</span>
           </button>
         )}
         {imageCount > 0 && !stageEmpty && !showHistory && (
@@ -1639,8 +1653,8 @@ function Generator({
             type="button"
             className="icon-btn images-history-open"
             onClick={() => setHistoryOpen(true)}
-            aria-label="Show history"
-            title="Show history"
+            aria-label={t("Show history")}
+            title={t("Show history")}
           >
             <PanelRightOpen size={18} aria-hidden="true" />
           </button>
@@ -1655,13 +1669,13 @@ function Generator({
                   <div>{errorMsg}</div>
                   {textModelBlocking ? (
                     <button type="button" className="btn images-error-action" onClick={handleUnloadTextAndGenerate}>
-                      Unload text model and generate
+                      {t("Unload text model and generate")}
                     </button>
                   ) : (
-                    <div className="images-error-hint">If this keeps happening, try a smaller size such as 512×512.</div>
+                    <div className="images-error-hint">{t("If this keeps happening, try a smaller size such as 512×512.")}</div>
                   )}
                 </div>
-                <button type="button" className="icon-btn" onClick={() => setErrorMsg(null)} aria-label="Dismiss error">
+                <button type="button" className="icon-btn" onClick={() => setErrorMsg(null)} aria-label={t("Dismiss error")}>
                   <X size={16} aria-hidden="true" />
                 </button>
               </div>
@@ -1670,7 +1684,7 @@ function Generator({
             {stageEmpty ? (
               <>
                 <div className="images-hero">
-                  <h1 className="images-hero-title">What should we imagine?</h1>
+                  <h1 className="images-hero-title">{t("What should we imagine?")}</h1>
                   {composer}
                 </div>
                 {imageCount > 0 && (
@@ -1679,36 +1693,36 @@ function Generator({
                       {selectMode ? (
                         <>
                           <span className="images-grid-count" aria-live="polite">
-                            {selectedUrls.length === 0 ? "Select images" : `${selectedUrls.length} selected`}
+                            {selectedUrls.length === 0 ? t("Select images") : t("{count} selected", { count: selectedUrls.length })}
                           </span>
                           <button
                             type="button"
                             className="btn"
                             onClick={() => setSelectedUrls(selectedUrls.length === imageCount ? [] : generatedImages.map((img) => img.url))}
                           >
-                            {selectedUrls.length === imageCount ? "Select none" : "Select all"}
+                            {selectedUrls.length === imageCount ? t("Select none") : t("Select all")}
                           </button>
                           <button type="button" className="btn" onClick={downloadSelected} disabled={selectedUrls.length === 0}>
                             <Download size={15} aria-hidden="true" />
-                            <span>Download</span>
+                            <span>{t("Download")}</span>
                           </button>
                           <button type="button" className="btn btn-danger" onClick={deleteSelected} disabled={selectedUrls.length === 0}>
                             <Trash2 size={15} aria-hidden="true" />
-                            <span>Delete</span>
+                            <span>{t("Delete")}</span>
                           </button>
-                          <button type="button" className="btn" onClick={exitSelectMode}>Done</button>
+                          <button type="button" className="btn" onClick={exitSelectMode}>{t("Done")}</button>
                         </>
                       ) : (
                         <>
-                          <span className="images-grid-count">{imageCount} image{imageCount === 1 ? "" : "s"}</span>
+                          <span className="images-grid-count">{imageCount === 1 ? t("1 image") : t("{count} images", { count: imageCount })}</span>
                           <button type="button" className="btn" onClick={() => setSelectMode(true)}>
                             <CheckSquare size={15} aria-hidden="true" />
-                            <span>Select</span>
+                            <span>{t("Select")}</span>
                           </button>
                         </>
                       )}
                     </div>
-                    <div className={`images-grid ${selectMode ? "selecting" : ""}`} aria-label="Your images">
+                    <div className={`images-grid ${selectMode ? "selecting" : ""}`} aria-label={t("Your images")}>
                       {generatedImages.map((img) => {
                         const selected = selectedUrls.includes(img.url);
                         return (
@@ -1718,8 +1732,10 @@ function Generator({
                               className="images-tile-open"
                               onClick={(e) => handleTileClick(img, e)}
                               aria-label={selectMode
-                                ? `${selected ? "Deselect" : "Select"} image${img.prompt ? `: ${img.prompt}` : ""}`
-                                : img.prompt ? `Show image: ${img.prompt}` : "Show image"}
+                                ? img.prompt
+                                  ? (selected ? t("Deselect image: {prompt}", { prompt: img.prompt }) : t("Select image: {prompt}", { prompt: img.prompt }))
+                                  : (selected ? t("Deselect image") : t("Select image"))
+                                : img.prompt ? t("Show image: {prompt}", { prompt: img.prompt }) : t("Show image")}
                               aria-pressed={selectMode ? selected : undefined}
                             >
                               <img src={img.url} className="images-tile-img" alt="" loading="lazy" decoding="async" />
@@ -1729,7 +1745,7 @@ function Generator({
                               type="button"
                               className="images-tile-check"
                               onClick={() => toggleSelected(img.url)}
-                              aria-label={selected ? "Deselect image" : "Select image"}
+                              aria-label={selected ? t("Deselect image") : t("Select image")}
                               aria-pressed={selected}
                               tabIndex={selectMode ? -1 : 0}
                             >
@@ -1750,10 +1766,10 @@ function Generator({
                   type="button"
                   className="images-stage-frame"
                   onClick={(e) => openViewer(stageItem.url, e.currentTarget)}
-                  aria-label="Open full screen"
-                  title="Open full screen"
+                  aria-label={t("Open full screen")}
+                  title={t("Open full screen")}
                 >
-                  <img src={stageItem.url} alt={stageItem.prompt || "Generated image"} className="images-stage-img" />
+                  <img src={stageItem.url} alt={stageItem.prompt || t("Generated image")} className="images-stage-img" />
                 </button>
                 <figcaption className="images-stage-caption">
                   {stageItem.prompt && <p className="images-stage-prompt">{stageItem.prompt}</p>}
@@ -1766,25 +1782,25 @@ function Generator({
                     onClick={() => downloadImageUrl(stageItem.url, `diffusion-${stageItem.seed ?? Date.now()}.png`)}
                   >
                     <Download size={15} aria-hidden="true" />
-                    <span>Download</span>
+                    <span>{t("Download")}</span>
                   </button>
                   <button type="button" className="btn" onClick={() => copyImageUrl(stageItem.url)}>
                     {copySuccess ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-                    <span>{copySuccess ? "Copied" : "Copy"}</span>
+                    <span>{copySuccess ? t("Copied") : t("Copy")}</span>
                   </button>
                   <button type="button" className="btn" onClick={() => reuseFromViewer(stageItem)}>
                     <RefreshCw size={15} aria-hidden="true" />
-                    <span>Reuse prompt</span>
+                    <span>{t("Reuse prompt")}</span>
                   </button>
                   {!isNpuBackend && (
                     <button type="button" className="btn" onClick={() => applyAsBaseImage(stageItem)} disabled={isBusy}>
                       <ImagePlus size={15} aria-hidden="true" />
-                      <span>Use as base</span>
+                      <span>{t("Use as base")}</span>
                     </button>
                   )}
                   <button type="button" className="btn btn-danger" onClick={() => deleteStageItem(stageItem)}>
                     <Trash2 size={15} aria-hidden="true" />
-                    <span>Delete</span>
+                    <span>{t("Delete")}</span>
                   </button>
                 </div>
               </figure>
@@ -1799,31 +1815,31 @@ function Generator({
         <aside
           className={`images-history ${historyResizing ? "resizing" : ""}`}
           style={{ "--history-width": `${historyWidth}px` }}
-          aria-label="Image history"
+          aria-label={t("Image history")}
         >
           <div
             className="images-history-resize"
             role="separator"
             aria-orientation="vertical"
-            aria-label="Resize history"
+            aria-label={t("Resize history")}
             aria-valuemin={HISTORY_MIN}
             aria-valuemax={HISTORY_MAX}
             aria-valuenow={historyWidth}
             tabIndex={0}
-            title="Drag to resize, double-click to reset"
+            title={t("Drag to resize, double-click to reset")}
             onPointerDown={startHistoryResize}
             onDoubleClick={() => setHistoryWidth(HISTORY_SMALL)}
             onKeyDown={resizeHistoryWithKeys}
           />
           <div className="images-history-head">
-            <h2 className="images-history-title">History</h2>
+            <h2 className="images-history-title">{t("History")}</h2>
             <span className="images-history-count">{imageCount}</span>
             <button
               type="button"
               className="icon-btn"
               onClick={() => setHistoryWidth(historyIsWide ? HISTORY_SMALL : HISTORY_WIDE)}
-              aria-label={historyIsWide ? "Make history smaller" : "Make history wider"}
-              title={historyIsWide ? "Smaller" : "Wider"}
+              aria-label={historyIsWide ? t("Make history smaller") : t("Make history wider")}
+              title={historyIsWide ? t("Smaller") : t("Wider")}
             >
               {historyIsWide ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
             </button>
@@ -1831,8 +1847,8 @@ function Generator({
               type="button"
               className="icon-btn"
               onClick={() => setHistoryOpen(false)}
-              aria-label="Hide history"
-              title="Hide history"
+              aria-label={t("Hide history")}
+              title={t("Hide history")}
             >
               <PanelRightClose size={18} aria-hidden="true" />
             </button>
@@ -1840,7 +1856,7 @@ function Generator({
           <div className="images-history-scroll" onKeyDown={handleHistoryKeyDown}>
             {historyGroups.map((group) => (
               <section key={group.label} className="images-history-group">
-                <h3 className="images-history-label">{group.label}</h3>
+                <h3 className="images-history-label">{t(group.label)}</h3>
                 <div className="images-history-grid">
                   {group.items.map((img) => (
                     <button
@@ -1848,7 +1864,7 @@ function Generator({
                       type="button"
                       className={`images-history-item ${img.url === stageUrl ? "current" : ""}`}
                       onClick={() => setStageUrl(img.url)}
-                      aria-label={img.prompt ? `Show image: ${img.prompt}` : "Show image"}
+                      aria-label={img.prompt ? t("Show image: {prompt}", { prompt: img.prompt }) : t("Show image")}
                       aria-current={img.url === stageUrl ? "true" : undefined}
                       data-url={img.url}
                       title={img.prompt || undefined}
@@ -1870,19 +1886,19 @@ function Generator({
             className="images-viewer"
             role="dialog"
             aria-modal="true"
-            aria-label="Image viewer"
+            aria-label={t("Image viewer")}
             onKeyDown={handleViewerKeyDown}
           >
             <div className="images-viewer-top">
               <span className="images-count">
-                {viewerIndex + 1} of {imageCount}
+                {t("{current} of {total}", { current: viewerIndex + 1, total: imageCount })}
               </span>
               <button
                 ref={viewerCloseRef}
                 type="button"
                 className="icon-btn"
                 onClick={closeViewer}
-                aria-label="Close viewer"
+                aria-label={t("Close viewer")}
               >
                 <X size={18} aria-hidden="true" />
               </button>
@@ -1894,17 +1910,17 @@ function Generator({
                 className="icon-btn images-viewer-nav"
                 onClick={() => showViewerAt(viewerIndex - 1)}
                 disabled={viewerIndex <= 0}
-                aria-label="Previous image"
+                aria-label={t("Previous image")}
               >
                 <ChevronLeft size={20} aria-hidden="true" />
               </button>
-              <img src={viewerItem.url} alt={viewerItem.prompt || "Generated image"} className="images-viewer-img" />
+              <img src={viewerItem.url} alt={viewerItem.prompt || t("Generated image")} className="images-viewer-img" />
               <button
                 type="button"
                 className="icon-btn images-viewer-nav"
                 onClick={() => showViewerAt(viewerIndex + 1)}
                 disabled={viewerIndex >= imageCount - 1}
-                aria-label="Next image"
+                aria-label={t("Next image")}
               >
                 <ChevronRight size={20} aria-hidden="true" />
               </button>
@@ -1924,25 +1940,25 @@ function Generator({
                 onClick={() => downloadImageUrl(viewerItem.url, `diffusion-${viewerItem.seed ?? Date.now()}.png`)}
               >
                 <Download size={15} aria-hidden="true" />
-                <span>Download</span>
+                <span>{t("Download")}</span>
               </button>
               <button type="button" className="btn" onClick={() => copyImageUrl(viewerItem.url)}>
                 {copySuccess ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-                <span>{copySuccess ? "Copied" : "Copy"}</span>
+                <span>{copySuccess ? t("Copied") : t("Copy")}</span>
               </button>
               <button type="button" className="btn" onClick={() => reuseFromViewer(viewerItem)}>
                 <RefreshCw size={15} aria-hidden="true" />
-                <span>Reuse prompt</span>
+                <span>{t("Reuse prompt")}</span>
               </button>
               {!isNpuBackend && (
                 <button type="button" className="btn" onClick={() => applyAsBaseImage(viewerItem)} disabled={isBusy}>
                   <ImagePlus size={15} aria-hidden="true" />
-                  <span>Use as base image</span>
+                  <span>{t("Use as base image")}</span>
                 </button>
               )}
               <button type="button" className="btn btn-danger images-viewer-delete" onClick={() => deleteViewerItem(viewerItem)}>
                 <Trash2 size={15} aria-hidden="true" />
-                <span>Delete</span>
+                <span>{t("Delete")}</span>
               </button>
             </div>
           </div>

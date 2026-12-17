@@ -64,6 +64,8 @@ export function normalizeModel(model) {
     linkedFrom: model?.linkedFrom || "",
     missing: Boolean(model?.missing),
     detectedKind: model?.detectedKind || "",
+    // Set when the file cannot be loaded on its own (a LoRA, a Krea 2 diffusion-only checkpoint)
+    unsupported: model?.unsupported || "",
   };
 }
 

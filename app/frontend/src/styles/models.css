@@ -150,8 +150,8 @@
 
 .models-row-popover {
   top: calc(100% + 6px);
-  right: 0;
-  left: auto;
+  inset-inline-end: 0;
+  inset-inline-start: auto;
   z-index: 20;
   width: 240px;
   padding: 6px;
@@ -178,7 +178,7 @@
   color: var(--md-sys-color-on-surface);
   font: inherit;
   font-size: 0.85rem;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -492,7 +492,7 @@
   background: transparent;
   color: var(--md-sys-color-on-surface-variant);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }

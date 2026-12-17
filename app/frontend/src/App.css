@@ -294,7 +294,7 @@ html[data-theme="dark-oled"] body {
 .theme-dropdown-menu {
   position: absolute;
   top: 40px;
-  right: 0;
+  inset-inline-end: 0;
   width: 190px;
   background: color-mix(in srgb, var(--md-sys-color-surface) 40%, var(--md-sys-color-background));
   border: 1px solid var(--border-color);
@@ -346,7 +346,7 @@ html[data-theme="dark-oled"] body {
   cursor: pointer;
   display: flex;
   align-items: center;
-  text-align: left;
+  text-align: start;
   transition: all 0.15s ease;
   width: 100%;
 }
@@ -412,7 +412,7 @@ body {
 .sidebar {
   width: 280px;
   background-color: var(--md-sys-color-surface);
-  border-right: 1px solid var(--border-color);
+  border-inline-end: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
   padding: 28px 18px;
@@ -424,9 +424,9 @@ body {
 
 .sidebar.collapsed {
   width: 0 !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-  border-right-color: transparent !important;
+  padding-inline-start: 0 !important;
+  padding-inline-end: 0 !important;
+  border-inline-end-color: transparent !important;
   opacity: 0;
   pointer-events: none;
   overflow: hidden;
@@ -474,7 +474,7 @@ body {
 .nav-item.active::before {
   content: "";
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 14px;
   bottom: 14px;
   width: 3px;
@@ -572,7 +572,7 @@ body {
   color: var(--md-sys-color-on-surface);
   font: inherit;
   font-size: 0.95rem;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
@@ -622,7 +622,7 @@ body {
 }
 
 .chat-thread-sidebar-btn {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .chat-context {
@@ -1035,7 +1035,7 @@ body {
 .chat-model-menu {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 50;
   width: 340px;
   max-height: 320px;
@@ -1072,7 +1072,7 @@ body {
   color: var(--md-sys-color-on-surface);
   font: inherit;
   font-size: 0.88rem;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1166,7 +1166,7 @@ body {
   flex-direction: column;
   gap: 14px;
   overflow: auto;
-  padding-right: 3px;
+  padding-inline-end: 3px;
 }
 
 .text-chat-settings .m3-card {
@@ -1192,7 +1192,7 @@ body {
   border-radius: var(--md-shape-corner-small);
   background: transparent;
   color: var(--md-sys-color-on-surface);
-  text-align: left;
+  text-align: start;
 }
 
 .text-local-model span,
@@ -1314,11 +1314,11 @@ body {
 
 .readiness-card {
   margin: 0 0 18px 0;
-  border-left: 4px solid var(--md-sys-color-primary);
+  border-inline-start: 4px solid var(--md-sys-color-primary);
 }
 
 .readiness-card-warning {
-  border-left-color: var(--md-sys-color-error);
+  border-inline-start-color: var(--md-sys-color-error);
 }
 
 .readiness-header {
@@ -1368,7 +1368,7 @@ body {
   height: 32px;
   border-radius: var(--md-shape-corner-medium);
   transition: all var(--md-transition-duration) var(--md-transition-easing);
-  margin-right: 6px;
+  margin-inline-end: 6px;
 }
 
 .theme-toggle-btn:hover {
@@ -1605,7 +1605,7 @@ body {
   height: 14px;
   border-width: 2px;
   border-color: currentColor;
-  border-right-color: transparent;
+  border-inline-end-color: transparent;
   border-bottom-color: transparent;
 }
 
@@ -1836,8 +1836,8 @@ html[data-theme^="dark"] .m3-btn-error:hover:not(:disabled) {
   position: absolute;
   cursor: pointer;
   top: 0;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: 0;
   background-color: var(--md-sys-color-surface-variant);
   border: 1px solid var(--border-color);
@@ -1850,7 +1850,7 @@ html[data-theme^="dark"] .m3-btn-error:hover:not(:disabled) {
   content: "";
   height: 18px;
   width: 18px;
-  left: 3px;
+  inset-inline-start: 3px;
   bottom: 3px;
   background-color: var(--md-sys-color-on-surface-variant);
   border-radius: 50%;
@@ -2028,8 +2028,8 @@ html[data-theme^="dark"] .m3-segment-item:hover:not(.active):not(.disabled) {
 .progress-overlay {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: 0;
   background-color: rgba(9, 10, 15, 0.85);
   display: flex;
@@ -2422,7 +2422,7 @@ html[data-theme^="dark"] .m3-segment-item:hover:not(.active):not(.disabled) {
 .gallery-select-badge {
   position: absolute;
   top: 8px;
-  right: 8px;
+  inset-inline-end: 8px;
   width: 26px;
   height: 26px;
   border-radius: 50%;
@@ -2595,7 +2595,7 @@ html[data-theme^="dark"] .m3-segment-item:hover:not(.active):not(.disabled) {
 .gallery-select-badge {
   position: absolute;
   top: 8px;
-  right: 8px;
+  inset-inline-end: 8px;
   width: 26px;
   height: 26px;
   border-radius: 50%;
@@ -2760,7 +2760,7 @@ html[data-theme^="dark"] .m3-segment-item:hover:not(.active):not(.disabled) {
   justify-content: center;
   transition: color 0.2s, background-color 0.2s;
   flex-shrink: 0;
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 
 .history-item-delete:hover {
@@ -2799,7 +2799,7 @@ html[data-theme^="dark"] .m3-segment-item:hover:not(.active):not(.disabled) {
   font-size: 0.75rem;
   font-weight: 800;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
   transition: background 0.18s ease, color 0.18s ease;
   outline: none;
 }
@@ -2862,7 +2862,7 @@ html[data-theme^="dark"] .m3-segment-item:hover:not(.active):not(.disabled) {
 
 .chat-thinking-content::-webkit-scrollbar-track {
   background: color-mix(in srgb, var(--md-sys-color-surface) 60%, transparent);
-  border-left: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+  border-inline-start: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
 }
 
 .chat-thinking-content::-webkit-scrollbar-thumb {
@@ -2961,8 +2961,8 @@ html[data-theme^="dark"] .hardware-tier-badge:hover {
   content: "";
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 4px;
   border-radius: 20px 20px 0 0;
 }
@@ -3102,7 +3102,7 @@ html[data-theme^="dark"] .collapsible-card:hover {
   background: transparent;
   color: inherit;
   font-family: inherit;
-  text-align: left;
+  text-align: start;
 }
 
 .collapsible-header:hover {
@@ -3229,7 +3229,7 @@ html[data-theme^="dark"] .settings-section-header:hover {
   font-size: 0.75rem;
   padding: 2px 10px;
   border-radius: 999px;
-  margin-left: 10px;
+  margin-inline-start: 10px;
   font-weight: 700;
   vertical-align: middle;
 }
@@ -3507,8 +3507,8 @@ html[data-theme^="dark"] .settings-subsection:hover {
   content: "";
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 3px;
   background: var(--md-sys-color-primary);
   opacity: 0.6;
@@ -3646,7 +3646,7 @@ html[data-theme^="dark"] .settings-subsection:hover {
 
 .markdown-body ul,
 .markdown-body ol {
-  padding-left: 1.4em;
+  padding-inline-start: 1.4em;
 }
 
 .markdown-body ul {
@@ -3662,7 +3662,7 @@ html[data-theme^="dark"] .settings-subsection:hover {
 }
 
 .markdown-body li {
-  padding-left: 0.2em;
+  padding-inline-start: 0.2em;
 }
 
 .markdown-body li::marker {
@@ -3687,8 +3687,8 @@ html[data-theme^="dark"] .settings-subsection:hover {
 }
 
 .markdown-body blockquote {
-  padding-left: 14px;
-  border-left: 3px solid var(--border-color);
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid var(--border-color);
   border-radius: 0;
   color: var(--md-sys-color-on-surface-variant);
 }
@@ -3749,7 +3749,7 @@ html[data-theme^="dark"] .settings-subsection:hover {
 .chat-table td {
   border: 1px solid var(--border-color);
   padding: 6px 10px;
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 
@@ -3796,7 +3796,7 @@ html[data-theme]:not([data-theme="light"]):not([data-theme="dark"]) {
   gap: 0;
   justify-content: flex-start;
   box-shadow: none;
-  border-right: 1px solid var(--border-color-muted);
+  border-inline-end: 1px solid var(--border-color-muted);
   font-size: 15px;
   letter-spacing: -0.005em;
 }
@@ -3810,7 +3810,7 @@ html[data-theme]:not([data-theme="light"]):not([data-theme="dark"]) {
 .sidebar-resize-handle {
   position: absolute;
   top: 0;
-  right: -4px;
+  inset-inline-end: -4px;
   z-index: 12;
   width: 8px;
   height: 100%;
@@ -3823,7 +3823,7 @@ html[data-theme]:not([data-theme="light"]):not([data-theme="dark"]) {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 3px;
+  inset-inline-start: 3px;
   width: 2px;
   background: transparent;
   transition: background-color 0.15s ease;
@@ -4026,7 +4026,7 @@ html[data-theme]:not([data-theme="light"]):not([data-theme="dark"]) {
 }
 
 .sidebar-section-chevron {
-  margin-left: auto;
+  margin-inline-start: auto;
   transition: transform 0.15s ease;
 }
 
@@ -4163,7 +4163,7 @@ html[data-theme]:not([data-theme="light"]):not([data-theme="dark"]) {
 
 /* A loaded model: kind, name, and an unload button at the end */
 .status-pill-loaded {
-  padding-right: 4px;
+  padding-inline-end: 4px;
 }
 
 .status-pill-unload {

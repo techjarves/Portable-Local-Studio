@@ -1,6 +1,7 @@
 import React, { memo, useState, useEffect, useCallback } from "react";
 import { FolderOpen, DownloadCloud, Loader2, Trash2, Square, AlertTriangle, Search, X, Link, Link2, HardDrive, Copy, Plus, MoreHorizontal, ExternalLink, Check } from "lucide-react";
 import "../styles/models.css";
+import { useI18n, translate } from "../i18n";
 import { 
   listLocalModels, 
   startServer, 
@@ -44,6 +45,9 @@ import {
 } from "../services/api";
 
 const kindLabel = (kind) => ({ image: "Image", text: "Text", speech: "Speech", tts: "Voice" }[kind] || "Other");
+// Lowercase noun for a model kind, used inside sentences ("an image model"); also a translation key
+const kindNoun = (kind) => ({ image: "image", text: "text", speech: "speech", tts: "voice", voice: "voice" }[kind] || "other");
+const MOVE_TO_LABELS = { image: "Move to Image models", text: "Move to Text models", speech: "Move to Speech models" };
 
 // "/Users/me/Downloads/Models/x.safetensors" -> "~/Downloads/Models"; keeps link labels short
 function shortPath(fullPath) {
@@ -106,7 +110,7 @@ function describeModelFile(filename, fallbackName) {
   const cleanFallback = fallbackName && fallbackName !== filename && !/\.(safetensors|ckpt|gguf|bin|json)$/i.test(fallbackName)
     ? fallbackName
     : "";
-  return { title: cleanFallback || words.join(" ") || base || "Untitled model", details: cleanFallback ? [] : details };
+  return { title: cleanFallback || words.join(" ") || base || translate("Untitled model"), details: cleanFallback ? [] : details };
 }
 
 
@@ -363,6 +367,16 @@ const COREML_MODEL_LIBRARY = [
   },
 ];
 
+// Fills a translated sentence's {placeholders}, wrapping the listed ones in <strong>
+function renderWithStrong(template, vars, strongKeys) {
+  return String(template).split(/(\{\w+\})/g).map((part, index) => {
+    const match = part.match(/^\{(\w+)\}$/);
+    if (!match || vars[match[1]] === undefined) return part;
+    const value = String(vars[match[1]]);
+    return strongKeys.includes(match[1]) ? <strong key={index}>{value}</strong> : value;
+  });
+}
+
 const getHardwareTier = (specs) => {
   if (!specs) return "Low";
   const ram = Number(specs.ram_total_gb) || 0;
@@ -392,6 +406,7 @@ function ModelManager({
   specs,
   textSettings,
 }) {
+  const { t, dir } = useI18n();
   const [activeModelType, setActiveModelType] = useState("image"); // "image", "text", "speech", or "tts"
   const [localModels, setLocalModels] = useState([]);
   const [isLoadingModels, setIsLoadingModels] = useState(true);
@@ -535,7 +550,7 @@ function ModelManager({
         ...model,
         format: "Whisper.cpp",
         approxSize: model.size,
-        notes: `${model.language || "Speech"} transcription model. Stored in app/speech-models/.`,
+        notes: t("{language} transcription model. Stored in app/speech-models/.", { language: model.language || t("Speech") }),
         recommendedTiers: model.recommended ? ["Low", "Mid", "High"] : [],
       })),
     }];
@@ -564,7 +579,7 @@ function ModelManager({
         setHuggingFaceModels([]);
         setHasHuggingFaceResults(false);
         setHasMoreModels(false);
-        setModelSearchError(err.message || "Could not search Hugging Face.");
+        setModelSearchError(err.message || t("Could not search Hugging Face."));
       } finally {
         if (requestId === searchRequestRef.current) setIsSearchingModels(false);
       }
@@ -600,7 +615,7 @@ function ModelManager({
       setModelSearchPage(result.page);
       setHasMoreModels(result.hasMore);
     } catch (err) {
-      setModelSearchError(err.message || "Could not load more Hugging Face models.");
+      setModelSearchError(err.message || t("Could not load more Hugging Face models."));
     } finally {
       setIsLoadingMoreModels(false);
     }
@@ -707,9 +722,9 @@ function ModelManager({
 
     if (!options.skipExistingConfirm && allModelNames.includes(expectedFilename)) {
       if (!(await showConfirm({
-        title: "Overwrite Model?",
-        message: `"${expectedFilename}" is already downloaded. Do you want to download and overwrite it?`,
-        confirmLabel: "Overwrite",
+        title: t("Overwrite Model?"),
+        message: t("\"{name}\" is already downloaded. Do you want to download and overwrite it?", { name: expectedFilename }),
+        confirmLabel: t("Overwrite"),
       }))) {
         return;
       }
@@ -718,7 +733,7 @@ function ModelManager({
     const isTauriDesktop = typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
 
     if (!isTauriDesktop && !isLocalServerMode()) {
-      showAlert({ title: "Server Required", message: "Model download requires the local server.", danger: true });
+      showAlert({ title: t("Server Required"), message: t("Model download requires the local server."), danger: true });
       return;
     }
 
@@ -744,11 +759,11 @@ function ModelManager({
         startProgressPolling(expectedFilename);
       } else {
         pendingCompanionDownloadRef.current = null;
-        showAlert({ title: "Download Failed", message: res.error || "Unknown error", danger: true });
+        showAlert({ title: t("Download Failed"), message: res.error || t("Unknown error"), danger: true });
       }
     } catch (err) {
       pendingCompanionDownloadRef.current = null;
-      showAlert({ title: "Download Error", message: err.message, danger: true });
+      showAlert({ title: t("Download Error"), message: err.message, danger: true });
     }
   };
 
@@ -760,13 +775,13 @@ function ModelManager({
         const status = await getDownloadProgress();
         if (status.active) {
           setDownloadProgress(status.progress === -1 ? 0 : status.progress);
-          setDownloadSpeed(`${status.speed} • ETA ${status.eta}s`);
+          setDownloadSpeed(t("{speed} • ETA {eta}s", { speed: status.speed, eta: status.eta }));
         } else {
           clearInterval(interval);
           setDownloadingModelId(null);
           if (status.error) {
             if (!String(status.error).toLowerCase().includes("cancelled")) {
-              showAlert({ title: "Download Failed", message: status.error, danger: true });
+              showAlert({ title: t("Download Failed"), message: status.error, danger: true });
             }
           } else {
             fetchModels();
@@ -799,7 +814,7 @@ function ModelManager({
       const parsed = new URL(downloadUrl.trim());
       modelName = parsed.pathname.split("/").pop() || modelName;
     } catch (_) {
-      showAlert({ title: "Invalid URL", message: "Please provide a valid HTTP/HTTPS link.", danger: true });
+      showAlert({ title: t("Invalid URL"), message: t("Please provide a valid HTTP/HTTPS link."), danger: true });
       return;
     }
 
@@ -812,9 +827,9 @@ function ModelManager({
 
     if (activeModelType === "speech") {
       const confirmed = await showConfirm({
-        title: "Download Speech Model?",
-        message: `Download "${model.name}" (${model.size || model.approxSize})?`,
-        confirmLabel: "Download",
+        title: t("Download Speech Model?"),
+        message: t("Download \"{name}\" ({size})?", { name: model.name, size: model.size || model.approxSize }),
+        confirmLabel: t("Download"),
       });
       if (confirmed) {
         await downloadByUrl(model.url, model.filename);
@@ -824,9 +839,9 @@ function ModelManager({
 
     if (activeModelType === "tts") {
       const confirmed = await showConfirm({
-        title: "Download TTS Model?",
-        message: `Install "${model.name}"? Kokoro model files are cached on first generation.`,
-        confirmLabel: "Install",
+        title: t("Download TTS Model?"),
+        message: t("Install \"{name}\"? Kokoro model files are cached on first generation.", { name: model.name }),
+        confirmLabel: t("Install"),
       });
       if (confirmed) {
         await downloadByUrl(model.id || model.url, model.filename);
@@ -836,16 +851,16 @@ function ModelManager({
 
     if (model.backendType === "openvino-npu") {
       const confirmed = await showConfirm({
-        title: "Download OpenVINO Model?",
-        message: `Download "${model.name}" (~${model.approxSize})? OpenVINO models are downloaded folder-by-folder via python script.`,
-        confirmLabel: "Download",
+        title: t("Download OpenVINO Model?"),
+        message: t("Download \"{name}\" (~{size})? OpenVINO models are downloaded folder-by-folder via python script.", { name: model.name, size: model.approxSize }),
+        confirmLabel: t("Download"),
       });
       if (!confirmed) return;
       try {
         await downloadOpenVinoModel(model.id);
         startProgressPolling(model.name);
       } catch (err) {
-        showAlert({ title: "Download Failed", message: err.message, danger: true });
+        showAlert({ title: t("Download Failed"), message: err.message, danger: true });
       }
       return;
     }
@@ -854,9 +869,9 @@ function ModelManager({
     const hasProjector = !model.projectorFilename || allModelNames.includes(model.projectorFilename);
     if (hasMainModel && model.projectorUrl && model.projectorFilename && !hasProjector) {
       const confirmed = await showConfirm({
-        title: "Download Vision Projector?",
-        message: `"${model.name}" is downloaded, but image input needs the matching projector file (${model.projectorFilename}). Download it now?`,
-        confirmLabel: "Download Projector",
+        title: t("Download Vision Projector?"),
+        message: t("\"{name}\" is downloaded, but image input needs the matching projector file ({file}). Download it now?", { name: model.name, file: model.projectorFilename }),
+        confirmLabel: t("Download Projector"),
       });
       if (confirmed) {
         await downloadByUrl(model.projectorUrl, model.projectorFilename, null, { skipExistingConfirm: true });
@@ -865,11 +880,11 @@ function ModelManager({
     }
 
     const confirmed = await showConfirm({
-      title: "Download Model?",
+      title: t("Download Model?"),
       message: model.projectorUrl
-        ? `Download "${model.name}" (~${model.approxSize}) and its required vision projector?`
-        : `Download "${model.name}" (~${model.approxSize})?`,
-      confirmLabel: "Download",
+        ? t("Download \"{name}\" (~{size}) and its required vision projector?", { name: model.name, size: model.approxSize })
+        : t("Download \"{name}\" (~{size})?", { name: model.name, size: model.approxSize }),
+      confirmLabel: t("Download"),
     });
     if (confirmed) {
       await downloadByUrl(
@@ -917,18 +932,18 @@ function ModelManager({
 
       if (!targetBackend) {
         await showAlert({
-          title: "Switch Backend Required",
-          message: `"${modelId}" is a standard weights file. OpenVINO NPU can only load downloaded OpenVINO model folders, and no GPU or CPU backend is currently installed.`,
+          title: t("Switch Backend Required"),
+          message: t("\"{name}\" is a standard weights file. OpenVINO NPU can only load downloaded OpenVINO model folders, and no GPU or CPU backend is currently installed.", { name: modelId }),
           danger: true,
         });
         return;
       }
 
       const confirmed = await showConfirm({
-        title: "Switch Accelerator?",
-        message: `"${modelId}" cannot load on OpenVINO NPU. Switch to ${targetBackend.label} and load it there?`,
-        confirmLabel: `Switch to ${targetBackend.label}`,
-        cancelLabel: "Cancel",
+        title: t("Switch Accelerator?"),
+        message: t("\"{name}\" cannot load on OpenVINO NPU. Switch to {backend} and load it there?", { name: modelId, backend: targetBackend.label }),
+        confirmLabel: t("Switch to {backend}", { backend: targetBackend.label }),
+        cancelLabel: t("Cancel"),
       });
       if (!confirmed) return;
 
@@ -994,7 +1009,7 @@ function ModelManager({
       setActiveLlmModel(modelId);
       setLlmRunning(true);
     } catch (err) {
-      showAlert({ title: "Model Load Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: t("Model Load Failed"), message: err.message || String(err), danger: true });
     } finally {
       setModelLoadProgress(null);
       setLoadingModelId(null);
@@ -1019,7 +1034,7 @@ function ModelManager({
       setActiveSpeechModel(modelId);
       setSpeechRunning(true);
     } catch (err) {
-      showAlert({ title: "Speech Model Load Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: t("Speech Model Load Failed"), message: err.message || String(err), danger: true });
     } finally {
       setModelLoadProgress(null);
       setLoadingModelId(null);
@@ -1044,7 +1059,7 @@ function ModelManager({
       setActiveTtsModel(modelId);
       setTtsRunning(true);
     } catch (err) {
-      showAlert({ title: "TTS Model Load Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: t("TTS Model Load Failed"), message: err.message || String(err), danger: true });
     } finally {
       setModelLoadProgress(null);
       setLoadingModelId(null);
@@ -1077,16 +1092,16 @@ function ModelManager({
       const modelInfo = getLocalModelInfo(modelId);
       const isOpenVinoModel = modelInfo?.backendType === "openvino-npu";
       const cmd = isOpenVinoModel
-        ? `Run the platform launcher and load "${modelId}" from Model Manager on a configured Intel NPU machine.`
+        ? t("Run the platform launcher and load \"{name}\" from Model Manager on a configured Intel NPU machine.", { name: modelId })
         : `.\\backend\\win\\vulkan\\sd-vulkan.exe --listen-port ${backendPort} --model .\\models\\${modelId} --threads 8`;
       
       if (isAlreadyRunning) {
-        if (await showConfirm({ title: "Web Browser Mode", message: `To load "${modelId}" on the active GPU server, restart your terminal backend with:\n\n${cmd}\n\nUpdate the UI status anyway?`, confirmLabel: "Update UI" })) {
+        if (await showConfirm({ title: t("Web Browser Mode"), message: t("To load \"{name}\" on the active GPU server, restart your terminal backend with:\n\n{cmd}\n\nUpdate the UI status anyway?", { name: modelId, cmd }), confirmLabel: t("Update UI") })) {
           setActiveModel(modelId);
           setServerRunning(true);
         }
       } else {
-        if (await showConfirm({ title: "Backend Not Running", message: `C++ backend server is not running on port ${backendPort}.\n\nTo run locally, start:\n\n${cmd}\n\nProceed in Simulation Mode instead?`, confirmLabel: "Proceed" })) {
+        if (await showConfirm({ title: t("Backend Not Running"), message: t("C++ backend server is not running on port {port}.\n\nTo run locally, start:\n\n{cmd}\n\nProceed in Simulation Mode instead?", { port: backendPort, cmd }), confirmLabel: t("Proceed") })) {
           setActiveModel(modelId);
           setServerRunning(false);
         }
@@ -1170,7 +1185,7 @@ function ModelManager({
           break;
         }
         if (!status.running && !status.loading?.active && i > 3) {
-          crashError = "The backend process terminated immediately on startup.";
+          crashError = t("The backend process terminated immediately on startup.");
           break;
         }
         await new Promise((r) => setTimeout(r, 500));
@@ -1192,12 +1207,12 @@ function ModelManager({
         setActiveModel(loadedModelId);
         setServerRunning(true);
       } else {
-        throw new Error(crashError || `Model server failed to respond on port ${backendPort}.`);
+        throw new Error(crashError || t("Model server failed to respond on port {port}.", { port: backendPort }));
       }
     } catch (e) {
       console.error("Failed to load model:", e);
       if (e.message !== "Model load cancelled by the user.") {
-        showAlert({ title: "Model Load Failed", message: e.message || String(e), danger: true });
+        showAlert({ title: t("Model Load Failed"), message: e.message || String(e), danger: true });
       }
     } finally {
       setTimeout(() => setModelLoadProgress(null), 800);
@@ -1264,7 +1279,7 @@ function ModelManager({
         setServerRunning(false);
       } catch (e) {
         console.error(e);
-        showAlert({ title: "Unload Failed", message: e.message || String(e), danger: true });
+        showAlert({ title: t("Unload Failed"), message: e.message || String(e), danger: true });
       } finally {
         clearInterval(poll);
         setTimeout(() => {
@@ -1280,7 +1295,7 @@ function ModelManager({
         setActiveLlmModel(null);
         setLlmRunning(false);
       } catch (e) {
-        showAlert({ title: "Unload Failed", message: e.message || String(e), danger: true });
+        showAlert({ title: t("Unload Failed"), message: e.message || String(e), danger: true });
       } finally {
         setIsUnloading(false);
         setUnloadProgress({ progress: 0, phase: "" });
@@ -1293,7 +1308,7 @@ function ModelManager({
         setActiveSpeechModel(null);
         setSpeechRunning(false);
       } catch (e) {
-        showAlert({ title: "Unload Failed", message: e.message || String(e), danger: true });
+        showAlert({ title: t("Unload Failed"), message: e.message || String(e), danger: true });
       } finally {
         setIsUnloading(false);
         setUnloadProgress({ progress: 0, phase: "" });
@@ -1306,7 +1321,7 @@ function ModelManager({
         setActiveTtsModel(null);
         setTtsRunning(false);
       } catch (e) {
-        showAlert({ title: "Unload Failed", message: e.message || String(e), danger: true });
+        showAlert({ title: t("Unload Failed"), message: e.message || String(e), danger: true });
       } finally {
         setIsUnloading(false);
         setUnloadProgress({ progress: 0, phase: "" });
@@ -1316,9 +1331,9 @@ function ModelManager({
 
   const handleDeleteModel = async (filename) => {
     if (await showConfirm({
-      title: "Delete Model?",
-      message: `Delete "${filename}" from your drive?`,
-      confirmLabel: "Delete",
+      title: t("Delete Model?"),
+      message: t("Delete \"{name}\" from your drive?", { name: filename }),
+      confirmLabel: t("Delete"),
       danger: true,
     })) {
       try {
@@ -1346,7 +1361,7 @@ function ModelManager({
         await fetchModels();
       } catch (err) {
         console.error("Failed to delete model:", err);
-        showAlert({ title: "Delete Failed", message: err.message || String(err), danger: true });
+        showAlert({ title: t("Delete Failed"), message: err.message || String(err), danger: true });
       }
     }
   };
@@ -1409,7 +1424,7 @@ function ModelManager({
     } catch (err) {
       console.error("Import failed:", err);
       if (err.name !== "AbortError") {
-        showAlert({ title: "Import Failed", message: err.message || String(err), danger: true });
+        showAlert({ title: t("Import Failed"), message: err.message || String(err), danger: true });
       }
     } finally {
       setImportProgress(null);
@@ -1440,7 +1455,7 @@ function ModelManager({
       setActiveModelType(to);
       await fetchModels();
     } catch (err) {
-      showAlert?.({ title: "Couldn't move the model", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Couldn't move the model"), message: err.message || String(err), danger: true });
     } finally {
       setMovingModel(null);
     }
@@ -1473,9 +1488,23 @@ function ModelManager({
       const placedElsewhere = result.kind && result.kind !== activeModelType;
       if (placedElsewhere) setActiveModelType(result.kind);
       await fetchModels();
+      const kindVars = {
+        article: /^[aeiou]/i.test(result.kind) ? "an" : "a",
+        kind: result.kind,
+        kindName: t(kindNoun(result.kind)),
+        label: kindLabel(result.kind),
+        noun: kindLabel(result.kind).toLowerCase(),
+        detail: result.detail,
+        path: result.linkedFrom,
+      };
+      const stayNote = t("It stays at {path} and uses no extra space. Don't move or delete that file.", kindVars);
       showAlert?.({
-        title: placedElsewhere ? `Added as ${kindLabel(result.kind).toLowerCase()} model` : "Model added",
-        message: `${placedElsewhere ? `This file is ${/^[aeiou]/i.test(result.kind) ? "an" : "a"} ${result.kind} model${result.detail ? ` (${result.detail})` : ""}, so it was added to ${kindLabel(result.kind)} models. ` : ""}It stays at ${result.linkedFrom} and uses no extra space. Don't move or delete that file.`,
+        title: placedElsewhere ? t("Added as {noun} model", kindVars) : t("Model added"),
+        message: placedElsewhere
+          ? `${result.detail
+            ? t("This file is {article} {kind} model ({detail}), so it was added to {label} models.", kindVars)
+            : t("This file is {article} {kind} model, so it was added to {label} models.", kindVars)} ${stayNote}`
+          : stayNote,
       });
     } catch (err) {
       setLinkError(err.message || String(err));
@@ -1504,11 +1533,11 @@ function ModelManager({
 
   const systemTier = getHardwareTier(specs);
   const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.userAgent || navigator.platform || "");
-  const defaultFitLabel = isMac ? "Fits your Mac" : "Fits your PC";
+  const defaultFitLabel = isMac ? t("Fits your Mac") : t("Fits your PC");
 
   const typeNoun = activeModelType === "tts" ? "voice" : activeModelType;
   const importAccept = activeModelType === "image" ? ".safetensors,.ckpt" : activeModelType === "text" ? ".gguf" : activeModelType === "speech" ? ".bin" : ".json";
-  const fileTypesLabel = activeModelType === "image" ? ".safetensors or .ckpt" : activeModelType === "text" ? ".gguf" : activeModelType === "speech" ? ".bin" : ".json";
+  const fileTypesLabel = activeModelType === "image" ? t(".safetensors or .ckpt") : activeModelType === "text" ? ".gguf" : activeModelType === "speech" ? ".bin" : ".json";
   const canLinkInPlace = activeModelType !== "tts";
   const isMacClient = typeof navigator !== "undefined" && /mac/i.test(navigator.userAgent || navigator.platform || "");
   const ADD_METHODS = [
@@ -1567,7 +1596,9 @@ function ModelManager({
   const handleTabKeyDown = (event, index) => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     event.preventDefault();
-    const nextIndex = (index + (event.key === "ArrowRight" ? 1 : -1) + MODEL_TYPES.length) % MODEL_TYPES.length;
+    // In right-to-left layouts the next tab sits to the left
+    const forwardKey = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
+    const nextIndex = (index + (event.key === forwardKey ? 1 : -1) + MODEL_TYPES.length) % MODEL_TYPES.length;
     setActiveModelType(MODEL_TYPES[nextIndex].id);
     const tabs = event.currentTarget.parentElement?.querySelectorAll('[role="tab"]');
     tabs?.[nextIndex]?.focus();
@@ -1602,27 +1633,29 @@ function ModelManager({
     return (
       <div className="models-inline-panel">
         {renderProgress({
-          label: `${modelLoadProgress.phase}${modelLoadProgress.speed ? ` (${modelLoadProgress.speed})` : ""}`,
+          label: `${t(modelLoadProgress.phase)}${modelLoadProgress.speed ? ` (${modelLoadProgress.speed})` : ""}`,
           value: modelLoadProgress.progress,
           valueText: modelLoadProgress.total > 0
-            ? `${modelLoadProgress.current} / ${modelLoadProgress.total} tensors`
+            ? t("{current} / {total} tensors", { current: modelLoadProgress.current, total: modelLoadProgress.total })
             : `${Math.round(modelLoadProgress.progress)}%`,
-          ariaLabel: `Loading ${modelLoadProgress.model}`,
+          ariaLabel: t("Loading {name}", { name: modelLoadProgress.model }),
           detail: (modelLoadProgress.backendMode || modelLoadProgress.device)
-            ? `Starting ${modelLoadProgress.backendMode || "backend"}${modelLoadProgress.device ? ` · ${modelLoadProgress.device}` : ""}`
+            ? (modelLoadProgress.device
+              ? t("Starting {backend} · {device}", { backend: modelLoadProgress.backendMode || t("backend"), device: modelLoadProgress.device })
+              : t("Starting {backend}", { backend: modelLoadProgress.backendMode || t("backend") }))
             : null,
         })}
         {isAppleNpu && (
           <p className="models-note">
             <AlertTriangle size={14} aria-hidden="true" />
-            <span>The first load compiles the model for the Apple Neural Engine and can take 3–4 minutes. Later loads are almost instant.</span>
+            <span>{t("The first load compiles the model for the Apple Neural Engine and can take 3–4 minutes. Later loads are almost instant.")}</span>
           </p>
         )}
         {loadingModelId && (
           <div className="models-inline-actions">
             <button type="button" className="btn" onClick={handleCancelLoad}>
               <Square size={14} aria-hidden="true" />
-              <span>Cancel load</span>
+              <span>{t("Cancel load")}</span>
             </button>
           </div>
         )}
@@ -1633,28 +1666,29 @@ function ModelManager({
   const renderDownloadProgress = (name) => (
     <div className="models-inline-panel">
       {renderProgress({
-        label: name ? `Downloading ${name}` : "Downloading",
+        label: name ? t("Downloading {name}", { name }) : t("Downloading"),
         value: downloadProgress,
-        valueText: downloadProgress > 0 ? `${downloadProgress}%` : "Preparing",
+        valueText: downloadProgress > 0 ? `${downloadProgress}%` : t("Preparing"),
         detail: downloadSpeed || null,
       })}
       <div className="models-inline-actions">
         <button type="button" className="btn" onClick={handleCancelDownload}>
           <Square size={14} aria-hidden="true" />
-          <span>Stop download</span>
+          <span>{t("Stop download")}</span>
         </button>
       </div>
     </div>
   );
 
+  const typeVars = { type: typeNoun, typeName: t(typeNoun), query: modelSearch.trim(), article: /^[aeiou]/.test(typeNoun) ? "an" : "a" };
   const localEmptyTitle = query
-    ? `No ${typeNoun} models match "${modelSearch.trim()}"`
-    : `No ${typeNoun} models on this computer yet`;
+    ? t("No {type} models match \"{query}\"", typeVars)
+    : t("No {type} models on this computer yet", typeVars);
   const localEmptyHint = query
-    ? "Try a different name or clear the search."
+    ? t("Try a different name or clear the search.")
     : activeModelType === "tts"
-    ? "Install Kokoro from the library below, or import a .json manifest."
-    : "Download one from the library below, or import a file.";
+    ? t("Install Kokoro from the library below, or import a .json manifest.")
+    : t("Download one from the library below, or import a file.");
 
   // Close the row "..." menu on an outside click or Escape
   useEffect(() => {
@@ -1689,7 +1723,7 @@ function ModelManager({
       <div className="page-scroll">
         <div className="page-column">
           <header className="page-header models-header">
-            <h1 className="page-title">Models</h1>
+            <h1 className="page-title">{t("Models")}</h1>
             <div className="models-header-tools">
               <div className="search-field models-search">
                 <Search size={16} aria-hidden="true" />
@@ -1697,11 +1731,11 @@ function ModelManager({
                   type="search"
                   value={modelSearch}
                   onChange={(event) => setModelSearch(event.target.value)}
-                  placeholder={activeModelType === "text" ? "Search models and Hugging Face" : "Search models"}
-                  aria-label={activeModelType === "text" ? "Search models and Hugging Face" : "Search models"}
+                  placeholder={activeModelType === "text" ? t("Search models and Hugging Face") : t("Search models")}
+                  aria-label={activeModelType === "text" ? t("Search models and Hugging Face") : t("Search models")}
                 />
                 {modelSearch && (
-                  <button type="button" className="models-search-clear" onClick={() => setModelSearch("")} aria-label="Clear search">
+                  <button type="button" className="models-search-clear" onClick={() => setModelSearch("")} aria-label={t("Clear search")}>
                     <X size={14} aria-hidden="true" />
                   </button>
                 )}
@@ -1714,12 +1748,12 @@ function ModelManager({
                 aria-controls="models-add-panel"
               >
                 <Plus size={15} aria-hidden="true" />
-                <span>Add model</span>
+                <span>{t("Add model")}</span>
               </button>
             </div>
           </header>
 
-          <div className="segmented models-tabs" role="tablist" aria-label="Model type">
+          <div className="segmented models-tabs" role="tablist" aria-label={t("Model type")}>
             {MODEL_TYPES.map((type, index) => {
               const selected = activeModelType === type.id;
               return (
@@ -1733,7 +1767,7 @@ function ModelManager({
                   onClick={() => setActiveModelType(type.id)}
                   onKeyDown={(event) => handleTabKeyDown(event, index)}
                 >
-                  {type.label}
+                  {t(type.label)}
                 </button>
               );
             })}
@@ -1741,16 +1775,16 @@ function ModelManager({
 
           {/* Add from URL or file, opened from the header */}
           {addPanelVisible && (
-            <section id="models-add-panel" className="models-add-panel" aria-label="Add a model">
+            <section id="models-add-panel" className="models-add-panel" aria-label={t("Add a model")}>
               <div className="models-add-head">
-                <h2 className="models-add-title">Add {/^[aeiou]/.test(typeNoun) ? "an" : "a"} {typeNoun} model</h2>
+                <h2 className="models-add-title">{t("Add {article} {type} model", typeVars)}</h2>
                 {!urlDownloadRunning && importProgress === null && (
-                  <button type="button" className="icon-btn" onClick={() => setAddOpen(false)} aria-label="Close">
+                  <button type="button" className="icon-btn" onClick={() => setAddOpen(false)} aria-label={t("Close")}>
                     <X size={16} aria-hidden="true" />
                   </button>
                 )}
               </div>
-              <div className="models-add-methods" role="radiogroup" aria-label="How to add the model">
+              <div className="models-add-methods" role="radiogroup" aria-label={t("How to add the model")}>
                 {ADD_METHODS.map((method) => {
                   const MethodIcon = method.Icon;
                   const selected = currentAddMethod === method.id;
@@ -1768,8 +1802,8 @@ function ModelManager({
                     >
                       <MethodIcon size={18} className="models-add-method-icon" aria-hidden="true" />
                       <span className="models-add-method-text">
-                        <span className="models-add-method-label">{method.label}</span>
-                        <span className="models-add-method-desc">{method.desc}</span>
+                        <span className="models-add-method-label">{t(method.label)}</span>
+                        <span className="models-add-method-desc">{t(method.desc)}</span>
                       </span>
                     </button>
                   );
@@ -1784,8 +1818,8 @@ function ModelManager({
                       <input
                         type="url"
                         inputMode="url"
-                        placeholder="Paste a Hugging Face file URL"
-                        aria-label="Model file URL"
+                        placeholder={t("Paste a Hugging Face file URL")}
+                        aria-label={t("Model file URL")}
                         value={downloadUrl}
                         onChange={(e) => setDownloadUrl(e.target.value)}
                         disabled={isUrlDownloading}
@@ -1793,10 +1827,10 @@ function ModelManager({
                     </div>
                     <button type="submit" className="btn" disabled={isUrlDownloading || !downloadUrl.trim()}>
                       <DownloadCloud size={14} aria-hidden="true" />
-                      <span>Download</span>
+                      <span>{t("Download")}</span>
                     </button>
                   </form>
-                  <p className="field-hint models-add-hint">Works with {fileTypesLabel} files. It is saved to the app's models folder.</p>
+                  <p className="field-hint models-add-hint">{t("Works with {types} files. It is saved to the app's models folder.", { types: fileTypesLabel })}</p>
                 </>
               )}
 
@@ -1810,7 +1844,7 @@ function ModelManager({
                         spellCheck={false}
                         autoComplete="off"
                         placeholder={isMacClient ? "/Users/you/Models/model.safetensors" : "D:\\Models\\model.safetensors"}
-                        aria-label="Path to the model file"
+                        aria-label={t("Path to the model file")}
                         value={linkPath}
                         onChange={(e) => {
                           setLinkPath(e.target.value);
@@ -1821,11 +1855,11 @@ function ModelManager({
                     </div>
                     <button type="button" className="btn" onClick={handleBrowseForFile} disabled={isPicking || isLinking}>
                       {isPicking ? <Loader2 size={14} className="models-spin" aria-hidden="true" /> : <FolderOpen size={14} aria-hidden="true" />}
-                      <span>{isPicking ? "Choosing…" : "Browse…"}</span>
+                      <span>{isPicking ? t("Choosing…") : t("Browse…")}</span>
                     </button>
                     <button type="submit" className="btn btn-primary" disabled={isLinking || !linkPath.trim()}>
                       {isLinking ? <Loader2 size={14} className="models-spin" aria-hidden="true" /> : <Link2 size={14} aria-hidden="true" />}
-                      <span>Use file</span>
+                      <span>{t("Use file")}</span>
                     </button>
                   </form>
                   {linkError ? (
@@ -1833,10 +1867,10 @@ function ModelManager({
                   ) : (
                     <p className="field-hint models-add-hint">
                       {isPicking
-                        ? "Choose the file in the window that opened. It may be behind this one."
+                        ? t("Choose the file in the window that opened. It may be behind this one.")
                         : isMacClient
-                        ? "It stays where it is, so don't move or delete it. Tip: in Finder, Option-Command-C copies a file's path."
-                        : "It stays where it is, so don't move or delete it. Tip: Shift-right-click a file and choose Copy as path."}
+                        ? t("It stays where it is, so don't move or delete it. Tip: in Finder, Option-Command-C copies a file's path.")
+                        : t("It stays where it is, so don't move or delete it. Tip: Shift-right-click a file and choose Copy as path.")}
                     </p>
                   )}
                 </>
@@ -1862,10 +1896,10 @@ function ModelManager({
                       disabled={importProgress !== null}
                     >
                       <FolderOpen size={14} aria-hidden="true" />
-                      <span>Choose file…</span>
+                      <span>{t("Choose file…")}</span>
                     </button>
                     <span className="models-import-note">
-                      A {fileTypesLabel} file is copied into the app, so it keeps working if the original moves. The copy uses disk space.
+                      {t("A {types} file is copied into the app, so it keeps working if the original moves. The copy uses disk space.", { types: fileTypesLabel })}
                     </span>
                   </div>
                 </>
@@ -1876,15 +1910,17 @@ function ModelManager({
               {importProgress !== null && (
                 <div className="models-inline-panel">
                   {renderProgress({
-                    label: `Copying ${importInfo.filename}${importInfo.status ? ` · ${importInfo.status}` : ""}`,
+                    label: importInfo.status
+                      ? t("Copying {name} · {status}", { name: importInfo.filename, status: t(importInfo.status) })
+                      : t("Copying {name}", { name: importInfo.filename }),
                     value: importProgress,
                     valueText: `${importProgress}%`,
-                    detail: `${importInfo.speed} MB/s · ${importInfo.eta}s left`,
+                    detail: t("{speed} MB/s · {eta}s left", { speed: importInfo.speed, eta: importInfo.eta }),
                   })}
                   <div className="models-inline-actions">
                     <button type="button" className="btn" onClick={handleCancelImport}>
                       <Square size={14} aria-hidden="true" />
-                      <span>Stop import</span>
+                      <span>{t("Stop import")}</span>
                     </button>
                   </div>
                 </div>
@@ -1894,7 +1930,7 @@ function ModelManager({
 
           {/* On this computer */}
           <h2 className="page-section-label models-section-label">
-            <span>On this computer</span>
+            <span>{t("On this computer")}</span>
             {!isLoadingModels && <span className="models-count">{filteredLocalModels.length}</span>}
           </h2>
 
@@ -1912,7 +1948,7 @@ function ModelManager({
           {isLoadingModels ? (
             <div className="models-scanning" role="status">
               <Loader2 size={16} className="models-spin" aria-hidden="true" />
-              <span>Looking for models…</span>
+              <span>{t("Looking for models…")}</span>
             </div>
           ) : filteredLocalModels.length === 0 ? (
             <div className="row-list">
@@ -1931,18 +1967,25 @@ function ModelManager({
                 const rawSize = model.size || formatBytes(model.sizeBytes);
                 const sizeLabel = /^\s*~?\d/.test(String(rawSize || "")) ? rawSize : null;
                 const info = describeModelFile(filename, model.name);
+                const detailLabel = localDetailLabel(model);
                 const meta = [
-                  model.missing ? "File not found" : sizeLabel,
-                  ...info.details,
-                  model.linkedFrom ? `Linked from ${shortPath(model.linkedFrom)}` : null,
-                  localDetailLabel(model),
-                  isActive && activeBackendLabel ? `Running on ${activeBackendLabel}` : null,
-                ].filter(Boolean).join(" · ");
+                  model.missing ? t("File not found") : sizeLabel,
+                  ...info.details.map((detail) => t(detail)),
+                  model.linkedFrom ? t("Linked from {path}", { path: `\u2066${shortPath(model.linkedFrom)}\u2069` }) : null,
+                  detailLabel ? t(detailLabel) : null,
+                  isActive && activeBackendLabel ? t("Running on {backend}", { backend: activeBackendLabel }) : null,
+                ].filter(Boolean).map((part) => `\u2068${part}\u2069`).join(" · ");
                 const menuOpen = rowMenu === filename;
                 // A file whose header says it belongs under another type (a text GGUF on the Image tab)
                 const belongsIn = ["image", "text", "speech"].includes(model.detectedKind) && model.detectedKind !== activeModelType
                   ? model.detectedKind
                   : null;
+                const belongsVars = belongsIn
+                  ? { article: /^[aeiou]/i.test(belongsIn) ? "an" : "a", kind: belongsIn, kindName: t(kindNoun(belongsIn)) }
+                  : null;
+                // Files the server says can't load on their own (a LoRA add-on, a Krea 2 diffusion-only
+                // checkpoint). CoreML folders are complete pipelines, so they are never flagged here.
+                const unsupportedReason = model.unsupported && !/coreml/i.test(filename) ? String(model.unsupported) : "";
                 return (
                   <li
                     key={filename}
@@ -1952,13 +1995,20 @@ function ModelManager({
                       <div className="row-item-main" title={model.linkedFrom || filename}>
                         <div className="models-title-line">
                           <span className="row-item-title">{info.title}</span>
-                          {isActive && <span className="models-loaded-tag">Loaded</span>}
+                          {isActive && <span className="models-loaded-tag">{t("Loaded")}</span>}
+                          {unsupportedReason && <span className="models-loaded-tag" title={unsupportedReason}>{t("Not supported")}</span>}
                         </div>
                         {meta && <div className="row-item-meta models-meta">{meta}</div>}
+                        {unsupportedReason && (
+                          <div className="models-misplaced" role="note">
+                            <AlertTriangle size={13} aria-hidden="true" />
+                            <span dir="auto">{unsupportedReason}</span>
+                          </div>
+                        )}
                         {belongsIn && (
                           <div className="models-misplaced" role="note">
                             <AlertTriangle size={13} aria-hidden="true" />
-                            <span>This is {/^[aeiou]/i.test(belongsIn) ? "an" : "a"} {belongsIn} model, so it won't work here.</span>
+                            <span>{t("This is {article} {kind} model, so it won't work here.", belongsVars)}</span>
                             <button
                               type="button"
                               className="models-link-btn models-misplaced-btn"
@@ -1966,7 +2016,7 @@ function ModelManager({
                               disabled={movingModel === filename || isActive}
                             >
                               {movingModel === filename && <Loader2 size={13} className="models-spin" aria-hidden="true" />}
-                              <span>Move to {kindLabel(belongsIn)} models</span>
+                              <span>{t(MOVE_TO_LABELS[belongsIn], belongsVars)}</span>
                             </button>
                           </div>
                         )}
@@ -1975,18 +2025,19 @@ function ModelManager({
                         {isActive ? (
                           <button type="button" className="btn" onClick={() => handleUnloadModel()} disabled={isUnloading}>
                             {isUnloading && <Loader2 size={14} className="models-spin" aria-hidden="true" />}
-                            <span>{isUnloading ? "Unloading" : "Unload"}</span>
+                            <span>{isUnloading ? t("Unloading") : t("Unload")}</span>
                           </button>
                         ) : (
                           <button
                             type="button"
                             className="btn"
                             onClick={() => handleLoadModel(filename)}
-                            disabled={isBusy}
-                            aria-label={`Load ${info.title}`}
+                            disabled={isBusy || Boolean(unsupportedReason)}
+                            aria-label={t("Load {name}", { name: info.title })}
+                            title={unsupportedReason || undefined}
                           >
                             {isLoadingThis && <Loader2 size={14} className="models-spin" aria-hidden="true" />}
-                            <span>{isLoadingThis ? "Loading" : "Load"}</span>
+                            <span>{isLoadingThis ? t("Loading") : t("Load")}</span>
                           </button>
                         )}
                         <div className="models-row-menu">
@@ -1994,7 +2045,7 @@ function ModelManager({
                             type="button"
                             className="icon-btn"
                             onClick={() => setRowMenu(menuOpen ? null : filename)}
-                            aria-label={`More actions for ${info.title}`}
+                            aria-label={t("More actions for {name}", { name: info.title })}
                             aria-haspopup="menu"
                             aria-expanded={menuOpen}
                           >
@@ -2012,10 +2063,10 @@ function ModelManager({
                                   handleDeleteModel(filename);
                                 }}
                                 disabled={isBusy || isActive}
-                                title={isActive ? "Unload it first" : undefined}
+                                title={isActive ? t("Unload it first") : undefined}
                               >
                                 <Trash2 size={15} aria-hidden="true" />
-                                <span>{model.linkedFrom ? "Remove from app (keeps the file)" : "Delete from this computer"}</span>
+                                <span>{model.linkedFrom ? t("Remove from app (keeps the file)") : t("Delete from this computer")}</span>
                               </button>
                             </div>
                           )}
@@ -2026,7 +2077,7 @@ function ModelManager({
                     {isActive && isUnloading && activeModelType === "image" && (
                       <div className="models-inline-panel">
                         {renderProgress({
-                          label: unloadProgress.phase || "Unloading model…",
+                          label: unloadProgress.phase ? t(unloadProgress.phase) : t("Unloading model…"),
                           value: unloadProgress.progress,
                           danger: true,
                         })}
@@ -2039,11 +2090,11 @@ function ModelManager({
           )}
 
           {/* Library */}
-          <h2 className="page-section-label">Library</h2>
+          <h2 className="page-section-label">{t("Library")}</h2>
 
           {activeModelType === "text" && (
             <div className="models-library-tools">
-              <div className="models-filter-row" role="group" aria-label="Hugging Face filters">
+              <div className="models-filter-row" role="group" aria-label={t("Hugging Face filters")}>
                 {MODEL_FILTERS.map((filter) => {
                   const selected = selectedFilters.includes(filter.id);
                   return (
@@ -2054,26 +2105,26 @@ function ModelManager({
                       onClick={() => toggleModelFilter(filter.id)}
                       aria-pressed={selected}
                     >
-                      {filter.label}
+                      {t(filter.label)}
                       {selected && <X size={12} aria-hidden="true" />}
                     </button>
                   );
                 })}
                 {selectedFilters.length > 0 && (
                   <button type="button" className="models-link-btn" onClick={() => setSelectedFilters([])}>
-                    Clear filters
+                    {t("Clear filters")}
                   </button>
                 )}
               </div>
               {isSearchingModels && (
                 <div className="models-scanning models-scanning-inline" role="status">
                   <Loader2 size={14} className="models-spin" aria-hidden="true" />
-                  <span>Searching Hugging Face…</span>
+                  <span>{t("Searching Hugging Face…")}</span>
                 </div>
               )}
               {modelSearchError && (
                 <p className="models-warning" role="status">
-                  {modelSearchError} Showing the built-in list instead.
+                  {modelSearchError} {t("Showing the built-in list instead.")}
                 </p>
               )}
             </div>
@@ -2084,21 +2135,21 @@ function ModelManager({
               <div className="empty-state">
                 <div className="empty-state-title">
                   {activeModelType === "text" && hasHuggingFaceResults
-                    ? "No single-file GGUF models match"
-                    : query ? `Nothing in the library matches "${modelSearch.trim()}"` : "The library is empty for this type"}
+                    ? t("No single-file GGUF models match")
+                    : query ? t("Nothing in the library matches \"{query}\"", typeVars) : t("The library is empty for this type")}
                 </div>
                 <div>
                   {activeModelType === "text" && hasHuggingFaceResults
-                    ? "Try another search or remove a filter."
-                    : "Try a different name, or add one with a download link."}
+                    ? t("Try another search or remove a filter.")
+                    : t("Try a different name, or add one with a download link.")}
                 </div>
               </div>
             </div>
           )}
 
           {filteredLibrary.map((section) => (
-            <section key={section.group} className="models-group" aria-label={section.group}>
-              <h3 className="models-group-label">{section.group}</h3>
+            <section key={section.group} className="models-group" aria-label={t(section.group)}>
+              <h3 className="models-group-label">{t(section.group)}</h3>
               <ul className="models-library-grid">
                 {section.items.map((model) => {
                   const hasMainModel = modelNames.includes(model.filename);
@@ -2113,7 +2164,7 @@ function ModelManager({
                   const sizeLabel = model.size && model.size !== "Unknown"
                     ? model.size
                     : model.approxSize
-                    ? (/^\d/.test(model.approxSize) ? `~${model.approxSize}` : model.approxSize)
+                    ? (/^\d/.test(model.approxSize) ? `~${model.approxSize}` : t(model.approxSize))
                     : null;
                   const meta = [
                     sizeLabel,
@@ -2137,7 +2188,7 @@ function ModelManager({
                           />
                         )}
                       </div>
-                      {model.notes && <p className="models-card-desc">{model.notes}</p>}
+                      {model.notes && <p className="models-card-desc">{t(model.notes)}</p>}
                       <div className="models-card-foot">
                         <span className="models-card-meta">{meta}</span>
                         <div className="models-card-actions">
@@ -2147,8 +2198,8 @@ function ModelManager({
                               href={pageLink}
                               target="_blank"
                               rel="noreferrer"
-                              aria-label={model.pageUrl ? `View ${model.name} on Hugging Face` : `Open the download link for ${model.name}`}
-                              title={model.pageUrl ? "View on Hugging Face" : "Open download link"}
+                              aria-label={model.pageUrl ? t("View {name} on Hugging Face", { name: model.name }) : t("Open the download link for {name}", { name: model.name })}
+                              title={model.pageUrl ? t("View on Hugging Face") : t("Open download link")}
                             >
                               <ExternalLink size={15} aria-hidden="true" />
                             </a>
@@ -2156,7 +2207,7 @@ function ModelManager({
                           {installed ? (
                             <span className="models-card-done">
                               <Check size={14} aria-hidden="true" />
-                              <span>Downloaded</span>
+                              <span>{t("Downloaded")}</span>
                             </span>
                           ) : needsProjector ? (
                             <button
@@ -2166,7 +2217,7 @@ function ModelManager({
                               disabled={downloadingModelId !== null}
                             >
                               {downloading && <Loader2 size={14} className="models-spin" aria-hidden="true" />}
-                              <span>Get vision file</span>
+                              <span>{t("Get vision file")}</span>
                             </button>
                           ) : (
                             <button
@@ -2174,8 +2225,8 @@ function ModelManager({
                               className="icon-btn models-card-download"
                               onClick={() => handleLibraryDownload(model)}
                               disabled={downloadingModelId !== null}
-                              aria-label={downloading ? `Downloading ${model.name}` : `Download ${model.name}`}
-                              title={downloading ? "Downloading" : "Download"}
+                              aria-label={downloading ? t("Downloading {name}", { name: model.name }) : t("Download {name}", { name: model.name })}
+                              title={downloading ? t("Downloading") : t("Download")}
                             >
                               {downloading
                                 ? <Loader2 size={15} className="models-spin" aria-hidden="true" />
@@ -2201,7 +2252,7 @@ function ModelManager({
                 disabled={isLoadingMoreModels}
               >
                 {isLoadingMoreModels && <Loader2 size={14} className="models-spin" aria-hidden="true" />}
-                <span>{isLoadingMoreModels ? "Loading more…" : "Load more"}</span>
+                <span>{isLoadingMoreModels ? t("Loading more…") : t("Load more")}</span>
               </button>
             </div>
           )}
@@ -2213,21 +2264,28 @@ function ModelManager({
           <div className="models-dialog" role="dialog" aria-modal="true" aria-labelledby="models-pending-title">
             <h3 id="models-pending-title" className="models-dialog-title">
               <AlertTriangle size={18} aria-hidden="true" />
-              <span>Another model is loaded</span>
+              <span>{t("Another model is loaded")}</span>
             </h3>
             <p className="models-dialog-body">
-              "{pendingLoadModel.activeRuntime?.model}" is loaded as the {(pendingLoadModel.activeRuntime?.label || "active").toLowerCase()} model. Unload it before loading "{pendingLoadModel.modelId}" as the {getModelTypeLabel(pendingLoadModel.targetType).toLowerCase()} model.
+              {t("\"{active}\" is loaded as the {activeType} model. Unload it before loading \"{next}\" as the {nextType} model.", {
+                active: pendingLoadModel.activeRuntime?.model,
+                activeType: (pendingLoadModel.activeRuntime?.label || "active").toLowerCase(),
+                activeTypeName: pendingLoadModel.activeRuntime?.type ? t(kindNoun(pendingLoadModel.activeRuntime.type)) : t("active"),
+                next: pendingLoadModel.modelId,
+                nextType: getModelTypeLabel(pendingLoadModel.targetType).toLowerCase(),
+                nextTypeName: t(kindNoun(pendingLoadModel.targetType)),
+              })}
             </p>
             <div className="models-dialog-actions">
               <button type="button" className="btn" onClick={() => setPendingLoadModel(null)} disabled={isUnloading}>
-                Cancel
+                {t("Cancel")}
               </button>
               <button type="button" className="btn btn-danger" onClick={handleUnloadPendingOnly} disabled={isUnloading}>
-                Unload only
+                {t("Unload only")}
               </button>
               <button type="button" className="btn btn-primary" onClick={handleUnloadThenLoad} disabled={isUnloading}>
                 {isUnloading && <Loader2 size={14} className="models-spin" aria-hidden="true" />}
-                <span>Unload and load</span>
+                <span>{t("Unload and load")}</span>
               </button>
             </div>
           </div>
@@ -2239,17 +2297,26 @@ function ModelManager({
           <div className="models-dialog" role="dialog" aria-modal="true" aria-labelledby="models-vram-title">
             <h3 id="models-vram-title" className="models-dialog-title">
               <AlertTriangle size={18} aria-hidden="true" />
-              <span>Not enough GPU memory</span>
+              <span>{t("Not enough GPU memory")}</span>
             </h3>
             <p className="models-dialog-body">
-              <strong>{vramWarning.modelId}</strong> needs about <strong>{vramWarning.modelSizeGb.toFixed(1)} GB</strong>, but only <strong>{vramWarning.freeVramGb.toFixed(1)} GB</strong> of GPU memory is free ({vramWarning.totalVramGb.toFixed(1)} GB total).
+              {renderWithStrong(
+                t("{model} needs about {size}, but only {free} of GPU memory is free ({total} GB total)."),
+                {
+                  model: vramWarning.modelId,
+                  size: `${vramWarning.modelSizeGb.toFixed(1)} GB`,
+                  free: `${vramWarning.freeVramGb.toFixed(1)} GB`,
+                  total: vramWarning.totalVramGb.toFixed(1),
+                },
+                ["model", "size", "free"]
+              )}
             </p>
             <p className="models-dialog-body">
-              Loading it on the GPU may fail, stop the backend, or make generation very slow. Load it on the CPU instead, or close other GPU apps first.
+              {t("Loading it on the GPU may fail, stop the backend, or make generation very slow. Load it on the CPU instead, or close other GPU apps first.")}
             </p>
             <div className="models-dialog-actions">
               <button type="button" className="btn" onClick={() => setVramWarning(null)}>
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="button"
@@ -2260,7 +2327,7 @@ function ModelManager({
                   await performLoadModel(targetModel);
                 }}
               >
-                Use GPU anyway
+                {t("Use GPU anyway")}
               </button>
               <button
                 type="button"
@@ -2283,7 +2350,7 @@ function ModelManager({
                   await performLoadModel(targetModel, cpuConstraints);
                 }}
               >
-                Load on CPU
+                {t("Load on CPU")}
               </button>
             </div>
           </div>

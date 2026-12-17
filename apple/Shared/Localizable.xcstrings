@@ -1,0 +1,885 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%.1f s · seed %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.1f ث · البذرة %@"
+          }
+        }
+      }
+    },
+    "%@ · %@": {
+      "shouldTranslate": false
+    },
+    "192.168.1.20": {
+      "shouldTranslate": false
+    },
+    "Add a CoreML model folder or .zip (for example cyberrealistic-6bit.coreml.zip) from the Files app. You can also copy model folders into this app from Finder on your Mac.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أضف مجلد موديل CoreML أو ملف .zip (مثل cyberrealistic-6bit.coreml.zip) من تطبيق الملفات. وتقدر بعد تنسخ مجلدات الموديلات للتطبيق من Finder في الماك."
+          }
+        }
+      }
+    },
+    "Add a CoreML model folder or .zip, or unzip one into the studio's app/models folder.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أضف مجلد موديل CoreML أو ملف .zip، أو فك ضغطه داخل مجلد app/models في الاستوديو."
+          }
+        }
+      }
+    },
+    "Add a model…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أضف موديل…"
+          }
+        }
+      }
+    },
+    "Adding the model…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نضيف الموديل…"
+          }
+        }
+      }
+    },
+    "Address": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "العنوان"
+          }
+        }
+      }
+    },
+    "Anyone on the same network can open the studio while it's shared this way, so only do it on networks you trust.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أي أحد على نفس الشبكة يقدر يفتح الاستوديو وهو مشارك كذا، فخلّها بس على شبكات تثق فيها."
+          }
+        }
+      }
+    },
+    "Arabic coffee & dates": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قهوة عربية وتمر"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إلغاء"
+          }
+        }
+      }
+    },
+    "Choose a model": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر موديل"
+          }
+        }
+      }
+    },
+    "Choose the Portable AI Studio folder in Settings (the folder that contains mac.sh).": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر مجلد Portable AI Studio من الإعدادات (المجلد اللي فيه mac.sh)."
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر…"
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اتصل"
+          }
+        }
+      }
+    },
+    "Couldn't reach the studio. Check that it's running with UAIS_HOST=0.0.0.0 and that both devices are on the same Wi-Fi.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما قدرنا نوصل للاستوديو. تأكد إنه شغّال مع UAIS_HOST=0.0.0.0 وإن الجهازين على نفس الواي فاي."
+          }
+        }
+      }
+    },
+    "Create": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ولّد"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "احذف"
+          }
+        }
+      }
+    },
+    "Delete this model": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "احذف هالموديل"
+          }
+        }
+      }
+    },
+    "Describe the image…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وصّف الصورة…"
+          }
+        }
+      }
+    },
+    "Desert camp at night": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كشتة بالليل"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افصل"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم"
+          }
+        }
+      }
+    },
+    "Falcon over Riyadh": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صقر فوق الرياض"
+          }
+        }
+      }
+    },
+    "Find the Mac's address in System Settings › Wi-Fi › Details (for example 192.168.1.20).": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تلقى عنوان الماك في إعدادات النظام › الواي فاي › التفاصيل (مثلًا 192.168.1.20)."
+          }
+        }
+      }
+    },
+    "Folder": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المجلد"
+          }
+        }
+      }
+    },
+    "Generate": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ولّد"
+          }
+        }
+      }
+    },
+    "Generated image": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صورة مولّدة"
+          }
+        }
+      }
+    },
+    "Guidance: %.1f": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الالتزام بالوصف: %.1f"
+          }
+        }
+      }
+    },
+    "Higher sticks closer to your description; lower is more creative.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كل ما زاد يلتزم بوصفك أكثر، وكل ما قل يصير أبدع."
+          }
+        }
+      }
+    },
+    "How to connect": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "طريقة الاتصال"
+          }
+        }
+      }
+    },
+    "Keep both devices on the same Wi-Fi, enter the address above and tap Connect.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خلّ الجهازين على نفس الواي فاي، اكتب العنوان فوق واضغط اتصل."
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اللغة"
+          }
+        }
+      }
+    },
+    "Loading %@…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نشغّل %@…"
+          }
+        }
+      }
+    },
+    "Mac Studio": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استوديو الماك"
+          }
+        }
+      }
+    },
+    "More options": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خيارات أكثر"
+          }
+        }
+      }
+    },
+    "More steps add detail but take longer. 20 is a good start.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خطوات أكثر تعطي تفاصيل أكثر بس تاخذ وقت أطول. 20 بداية زينة."
+          }
+        }
+      }
+    },
+    "No models yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما فيه موديلات للحين"
+          }
+        }
+      }
+    },
+    "Node.js wasn't found. Run the one-time setup; it downloads a private copy.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما لقينا Node.js. شغّل التجهيز أول مرة وهو ينزّل نسخة خاصة."
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمام"
+          }
+        }
+      }
+    },
+    "Old Diriyah": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الدرعية القديمة"
+          }
+        }
+      }
+    },
+    "On the Mac, open Terminal in the studio folder and run: UAIS_HOST=0.0.0.0 ./mac.sh": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في الماك، افتح الترمنال في مجلد الاستوديو وشغّل: UAIS_HOST=0.0.0.0 ./mac.sh"
+          }
+        }
+      }
+    },
+    "One-time setup needed": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يبيله تجهيز أول مرة"
+          }
+        }
+      }
+    },
+    "Open Models Folder": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح مجلد الموديلات"
+          }
+        }
+      }
+    },
+    "Pick a model first.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر موديل أول."
+          }
+        }
+      }
+    },
+    "Portrait in a shemagh": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بورتريه بالشماغ"
+          }
+        }
+      }
+    },
+    "Quick Create": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توليد سريع"
+          }
+        }
+      }
+    },
+    "Random": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عشوائي"
+          }
+        }
+      }
+    },
+    "Recent images": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آخر الصور"
+          }
+        }
+      }
+    },
+    "Reload Studio": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حدّث الاستوديو"
+          }
+        }
+      }
+    },
+    "Restart": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أعد التشغيل"
+          }
+        }
+      }
+    },
+    "Reuse seed": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدم نفس البذرة"
+          }
+        }
+      }
+    },
+    "Run Setup in Terminal": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل التجهيز في الترمنال"
+          }
+        }
+      }
+    },
+    "Seed": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البذرة"
+          }
+        }
+      }
+    },
+    "Server": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "السيرفر"
+          }
+        }
+      }
+    },
+    "Share or save": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شارك أو احفظ"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اعرضه في Finder"
+          }
+        }
+      }
+    },
+    "Something went wrong": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صار شي غلط"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل"
+          }
+        }
+      }
+    },
+    "Start Studio": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل الاستوديو"
+          }
+        }
+      }
+    },
+    "Start it to chat, generate, transcribe and more. Quick Create works without it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّله عشان تسولف وتولّد وتفرّغ الصوت وأكثر. التوليد السريع يشتغل بدونه."
+          }
+        }
+      }
+    },
+    "Start the studio when the app opens": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل الاستوديو أول ما يفتح التطبيق"
+          }
+        }
+      }
+    },
+    "Starting the studio…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نشغّل الاستوديو…"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خطوة %lld من %lld"
+          }
+        }
+      }
+    },
+    "Steps: %lld": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخطوات: %lld"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وقّف"
+          }
+        }
+      }
+    },
+    "Stopped.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وقّفناه."
+          }
+        }
+      }
+    },
+    "Studio": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاستوديو"
+          }
+        }
+      }
+    },
+    "Studio folder": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مجلد الاستوديو"
+          }
+        }
+      }
+    },
+    "That address doesn't look right. Try something like 192.168.1.20": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "العنوان شكله مو صحيح. جرّب شي مثل 192.168.1.20"
+          }
+        }
+      }
+    },
+    "The app follows your Mac's language. To use Arabic just for this app, go to System Settings › General › Language & Region › Applications.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التطبيق يمشي على لغة الماك. إذا تبي العربي لهالتطبيق بس، روح إعدادات النظام › عام › اللغة والمنطقة › التطبيقات."
+          }
+        }
+      }
+    },
+    "The first load prepares the model for the Neural Engine and can take a few minutes. After that it's quick.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أول تشغيل يجهّز الموديل للـ Neural Engine وممكن ياخذ كم دقيقة. بعدها يصير سريع."
+          }
+        }
+      }
+    },
+    "The model finished without an image. Try again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الموديل خلّص بدون صورة. جرّب مرة ثانية."
+          }
+        }
+      }
+    },
+    "The studio couldn't start": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاستوديو ما اشتغل"
+          }
+        }
+      }
+    },
+    "The studio hasn't been set up on this Mac yet. Run the one-time setup, then start it again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاستوديو للحين ما تجهّز على هالماك. شغّل التجهيز أول مرة، وبعدين شغّله من جديد."
+          }
+        }
+      }
+    },
+    "The studio is off": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاستوديو طافي"
+          }
+        }
+      }
+    },
+    "The studio server didn't answer within a minute. See the log for details.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيرفر الاستوديو ما رد خلال دقيقة. شوف السجل للتفاصيل."
+          }
+        }
+      }
+    },
+    "The studio server stopped while starting. See the log for details.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيرفر الاستوديو وقف وهو يشتغل. شوف السجل للتفاصيل."
+          }
+        }
+      }
+    },
+    "Things to avoid": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أشياء ما تبيها"
+          }
+        }
+      }
+    },
+    "This folder doesn't contain the studio. Choose the folder that has mac.sh in it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هالمجلد ما فيه الاستوديو. اختر المجلد اللي فيه mac.sh."
+          }
+        }
+      }
+    },
+    "This isn't a CoreML Stable Diffusion model. Pick a folder (or .zip) that contains TextEncoder.mlmodelc, Unet.mlmodelc, VAEDecoder.mlmodelc, vocab.json and merges.txt.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا مو موديل CoreML Stable Diffusion. اختر مجلد (أو .zip) فيه TextEncoder.mlmodelc و Unet.mlmodelc و VAEDecoder.mlmodelc و vocab.json و merges.txt."
+          }
+        }
+      }
+    },
+    "This takes a few seconds.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاخذ كم ثانية."
+          }
+        }
+      }
+    },
+    "To use the studio from your iPhone, run UAIS_HOST=0.0.0.0 ./mac.sh in Terminal and enter this Mac's address in the iPhone app.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عشان تستخدم الاستوديو من الآيفون، شغّل UAIS_HOST=0.0.0.0 ./mac.sh في الترمنال واكتب عنوان هالماك في تطبيق الآيفون."
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جرّب مرة ثانية"
+          }
+        }
+      }
+    },
+    "Use This Folder": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدم هالمجلد"
+          }
+        }
+      }
+    },
+    "What should we create today?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وش نتخيّل اليوم؟"
+          }
+        }
+      }
+    },
+    "Write the description in English for the best results.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اكتب الوصف بالإنجليزي عشان تطلع النتيجة أحسن."
+          }
+        }
+      }
+    },
+    "You already have a model called %@.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عندك موديل بنفس الاسم %@."
+          }
+        }
+      }
+    },
+    "Your Mac's address": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عنوان الماك حقك"
+          }
+        }
+      }
+    },
+    "blurry, low quality…": {
+      "shouldTranslate": false
+    }
+  },
+  "version": "1.0"
+}

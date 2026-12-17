@@ -77,6 +77,7 @@
 * [Hardware Compatibility & Acceleration](#hardware-compatibility-acceleration)
 * [Troubleshooting & FAQ](#troubleshooting-faq)
 * [Building From Source](#building-from-source)
+* [بالعربي (Arabic)](#arabic)
 * [Licensing](#licensing)
 
 ---
@@ -101,6 +102,8 @@ It unifies four major local AI capabilities into one high-performance desktop in
 *   **Integrated Model Manager:** Paste Hugging Face URLs to download weights directly, or drag-and-drop local weights to import them.
 *   **Live Performance Monitor:** Track CPU, RAM, GPU, and VRAM utilization in real-time directly inside the web UI.
 *   **Local Output Gallery:** Saves generated images side-by-side with prompt parameters and metadata JSON files.
+*   **Arabic Interface (Saudi dialect):** Switch the whole app to Arabic from Settings or the language button in the sidebar. The layout mirrors to right-to-left, and the copy is written in a friendly Saudi voice. See [بالعربي](#arabic).
+*   **Offline CoreML on Apple Silicon:** CoreML image models load from their own folder (tokenizer included) with no Hugging Face download, and run on the Apple Neural Engine.
 
 ---
 
@@ -127,9 +130,10 @@ The app is designed around single-file local models that can be loaded directly 
 | SDXL checkpoints | Yes | `app/models/` | Supported as single-file checkpoints. Requires more RAM/VRAM than SD 1.5. |
 | Single-file SD/SDXL GGUF checkpoints | Limited | `app/models/` | Only complete single-file checkpoints are supported. |
 | OpenVINO image model folders | Intel NPU only | `app/openvino-models/` | Download from the Model Manager after running the OpenVINO setup. |
-| CoreML image models | Apple Silicon only | `app/models/` | Requires macOS on Apple Silicon and the CoreML setup path. |
+| CoreML image models | Apple Silicon only | `app/models/` | Unzip the model folder (containing `TextEncoder.mlmodelc`, `Unet.mlmodelc`, `VAEDecoder.mlmodelc`, `vocab.json`, `merges.txt`) into `app/models/`. Loads fully offline on the Neural Engine after `scripts/setup/setup-coreml-npu.sh`. Generates at 512x512. The first load of a new model takes a few minutes while macOS compiles it for the Neural Engine; later loads are faster. |
 | Flux, HiDream, Hunyuan, Wan, Qwen Image, Z-Image workflows | No | N/A | These usually require separate diffusion, VAE, and text encoder files and are not one-click checkpoint loads in this app. |
-| LoRA, ControlNet, VAE-only, text-encoder-only, or diffusion-only files | No | N/A | Companion files are not loaded as standalone image models. |
+| Krea 2 checkpoints | No | N/A | Diffusion-only files that need their own text encoder, VAE and engine support. If one is placed in `app/models/`, the app marks it **Not supported** with the reason instead of failing to load. |
+| LoRA, ControlNet, VAE-only, text-encoder-only, or diffusion-only files | No | N/A | Companion files are not loaded as standalone image models. LoRA/LyCORIS files in `app/models/` are detected and marked **Not supported**. |
 
 Known-good image models available from the Model Manager:
 
@@ -359,6 +363,21 @@ After copying, rename the server binary to match what `scripts/server/serve.cjs`
 - ROCm: `sd` → `sd-rocm`
 
 Then restart the app with `./linux.sh` (Linux) or `./mac.sh` (macOS).
+
+---
+
+## <a id="arabic"></a>🇸🇦 بالعربي
+
+**Portable AI Studio** استوديو ذكاء اصطناعي يشتغل على جهازك بالكامل، بدون نت وبدون اشتراك. تقدر تولّد صور، تسولف مع موديلات لغوية، تفرّغ الصوت لنص، وتحوّل النص لصوت.
+
+**تشغيل الواجهة بالعربي:** افتح **الإعدادات** واختر **العربية (سعودي)**، أو اضغط زر اللغة فوق في القائمة الجانبية. الواجهة كلها تنقلب من اليمين لليسار.
+
+**البداية على الماك:**
+1. شغّل `./mac.sh` من الترمنال.
+2. حط الموديلات في `app/models/` أو نزّلها من صفحة **الموديلات**.
+3. افتح `http://localhost:1420` واكتب وش تبي ترسم.
+
+**موديلات CoreML (أجهزة Apple Silicon):** فك ضغط مجلد الموديل داخل `app/models/` وبيشتغل على الـ Neural Engine بدون نت. أول تشغيل ياخذ كم دقيقة لين الماك يجهّز الموديل، وبعدها يصير أسرع.
 
 ---
 

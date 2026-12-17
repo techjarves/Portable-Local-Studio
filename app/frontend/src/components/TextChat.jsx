@@ -11,6 +11,7 @@ import {
   stopLlm,
 } from "../services/api";
 import katex from "katex";
+import { useI18n } from "../i18n";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "katex/dist/katex.min.css";
 
@@ -74,10 +75,11 @@ const processMessageContent = (rawText, apiReasoning = "") => {
 };
 
 function ChatThinkingSection({ reasoning, timeElapsed, isComplete }) {
+  const { t } = useI18n();
   const [isExpanded, setIsExpanded] = useState(true);
 
-  const formattedTime = timeElapsed > 0 
-    ? ` (${timeElapsed.toFixed(timeElapsed < 10 ? 1 : 0)}s)`
+  const formattedSecs = timeElapsed > 0
+    ? timeElapsed.toFixed(timeElapsed < 10 ? 1 : 0)
     : "";
 
   return (
@@ -87,7 +89,9 @@ function ChatThinkingSection({ reasoning, timeElapsed, isComplete }) {
         className="chat-thinking-header"
       >
         <span className="chat-thinking-title">
-          {isComplete ? `Thought process${formattedTime}` : `Thinking...${formattedTime}`}
+          {isComplete
+            ? (formattedSecs ? t("Thought process ({secs}s)", { secs: formattedSecs }) : t("Thought process"))
+            : (formattedSecs ? t("Thinking... ({secs}s)", { secs: formattedSecs }) : t("Thinking..."))}
         </span>
         <ChevronDown
           size={14}
@@ -130,6 +134,7 @@ function TextChat({
   sidebarVisible = true,
   onToggleSidebar
 }) {
+  const { t } = useI18n();
   const formatGenerationTime = (seconds) => {
     const value = Number(seconds) || 0;
     if (value < 1) return `${Math.round(value * 1000)} ms`;
@@ -234,11 +239,11 @@ function TextChat({
 
   const optimizeImageForVision = (file, maxSide = 1024, quality = 0.92) => new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+    reader.onerror = () => reject(new Error(t("Could not read {name}", { name: file.name })));
     reader.onload = () => {
       const originalDataUrl = reader.result;
       const img = new Image();
-      img.onerror = () => reject(new Error(`Could not decode ${file.name}`));
+      img.onerror = () => reject(new Error(t("Could not decode {name}", { name: file.name })));
       img.onload = () => {
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         const width = Math.max(1, Math.round(img.width * scale));
@@ -271,8 +276,8 @@ function TextChat({
       if (isImage(file)) {
         if (!supportsVision) {
           showAlert({
-            title: "Vision Model Required",
-            message: "To attach images, please select and load a multimodal/vision model with an mmproj file.",
+            title: t("Vision Model Required"),
+            message: t("To attach images, please select and load a multimodal/vision model with an mmproj file."),
             danger: true,
           });
           return;
@@ -296,7 +301,7 @@ function TextChat({
             ]);
           })
           .catch((err) => {
-            showAlert({ title: "Image Error", message: err.message || String(err), danger: true });
+            showAlert({ title: t("Image Error"), message: err.message || String(err), danger: true });
           });
       } else if (isTextFile(file)) {
         const reader = new FileReader();
@@ -317,7 +322,7 @@ function TextChat({
         extractPdfText(file)
           .then((text) => {
             if (!text.trim()) {
-              throw new Error(`"${file.name}" has no extractable text (it may be a scanned image). Export the pages as images and attach those to a vision model instead.`);
+              throw new Error(t("\"{name}\" has no extractable text (it may be a scanned image). Export the pages as images and attach those to a vision model instead.", { name: file.name }));
             }
             setAttachments((prev) => [
               ...prev,
@@ -331,12 +336,12 @@ function TextChat({
             ]);
           })
           .catch((err) => {
-            showAlert({ title: "PDF Error", message: err.message || String(err), danger: true });
+            showAlert({ title: t("PDF Error"), message: err.message || String(err), danger: true });
           });
       } else {
         showAlert({
-          title: "Unsupported File",
-          message: `File "${file.name}" is not supported. Please select an image (JPEG, PNG, WEBP), a PDF, or a text/code file.`,
+          title: t("Unsupported File"),
+          message: t("File \"{name}\" is not supported. Please select an image (JPEG, PNG, WEBP), a PDF, or a text/code file.", { name: file.name }),
           danger: true,
         });
       }
@@ -378,10 +383,10 @@ function TextChat({
     }
 
     const reload = await showConfirm({
-      title: enabled ? "Reload With DeepThink?" : "Reload Without DeepThink?",
-      message: "Changing DeepThink requires reloading the text model before it affects new replies. Reload now, or skip and keep the currently loaded model as-is?",
-      confirmLabel: "Reload",
-      cancelLabel: "Skip",
+      title: enabled ? t("Reload With DeepThink?") : t("Reload Without DeepThink?"),
+      message: t("Changing DeepThink requires reloading the text model before it affects new replies. Reload now, or skip and keep the currently loaded model as-is?"),
+      confirmLabel: t("Reload"),
+      cancelLabel: t("Skip"),
     });
     if (!reload) return;
 
@@ -392,7 +397,7 @@ function TextChat({
       const result = await startLlm(status.settings.model, buildTextStartOptions(nextSettings));
       setStatus({ ...status, ...result, ready: true, running: true, settings: result.settings });
     } catch (err) {
-      showAlert({ title: "Text Model Reload Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: t("Text Model Reload Failed"), message: err.message || String(err), danger: true });
     } finally {
       setIsBusy(false);
     }
@@ -522,7 +527,7 @@ function TextChat({
           setMessages([]);
           setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
         } catch (err) {
-          showAlert({ title: "Unload Failed", message: err.message || String(err), danger: true });
+          showAlert({ title: t("Unload Failed"), message: err.message || String(err), danger: true });
         } finally {
           setIsBusy(false);
         }
@@ -537,9 +542,9 @@ function TextChat({
       : null;
     if (imageModel) {
       const confirmed = await showConfirm({
-        title: "Unload the image model?",
-        message: `${imageModel} is loaded for images. Only one large model can run at a time, so it will be unloaded to load ${filename.replace(/\.gguf$/i, "")}. You can load it again from Images later.`,
-        confirmLabel: "Unload and load",
+        title: t("Unload the image model?"),
+        message: t("{imageModel} is loaded for images. Only one large model can run at a time, so it will be unloaded to load {textModel}. You can load it again from Images later.", { imageModel, textModel: filename.replace(/\.gguf$/i, "") }),
+        confirmLabel: t("Unload and load"),
       });
       if (!confirmed) return;
     }
@@ -576,7 +581,7 @@ function TextChat({
       setTokenUsage({ prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 });
     } catch (err) {
       if (loadingModelRef.current === filename) {
-        showAlert({ title: "Text Model Load Failed", message: err.message, danger: true });
+        showAlert({ title: t("Text Model Load Failed"), message: err.message, danger: true });
       }
     } finally {
       setLoadingModel(null);
@@ -673,7 +678,7 @@ function TextChat({
     setInput("");
     setIsBusy(true);
 
-    const displayTitleText = text || (imageAttachments.length > 0 ? "Sent Image" : "Sent File");
+    const displayTitleText = text || (imageAttachments.length > 0 ? t("Sent Image") : t("Sent File"));
     // Keep the full first line; the sidebar truncates visually
     const firstTitle = isNew ? displayTitleText.split("\n")[0].slice(0, 80) : null;
     saveConversationState(convId, nextMessages, selectedModel, firstTitle);
@@ -902,16 +907,16 @@ function TextChat({
   // Shows what is actually loaded, not just what was last chosen
   const modelLabel = status.ready && status.settings?.model
     ? status.settings.model.replace(/\.gguf$/i, "")
-    : "Select model";
+    : t("Select model");
   const contextMax = status.settings?.contextSize || 4096;
   const contextUsed = tokenUsage.total_tokens || 0;
   const contextPercent = Math.min(100, Math.round((contextUsed / contextMax) * 100));
-  const composerPlaceholder = status.ready ? "Ask anything" : "Select a model to start chatting";
+  const composerPlaceholder = status.ready ? t("Ask anything") : t("Select a model to start chatting");
 
   const homeSuggestions = [
     ...(status.ready ? [
-      { Icon: PenLine, label: "Write a professional email to reschedule a meeting", onClick: () => setInput("Write a professional email to reschedule a meeting") },
-      { Icon: Lightbulb, label: "Explain how transformers work in simple terms", onClick: () => setInput("Explain how transformers work in simple terms") },
+      { Icon: PenLine, label: "Write a professional email to reschedule a meeting", onClick: () => setInput(t("Write a professional email to reschedule a meeting")) },
+      { Icon: Lightbulb, label: "Explain how transformers work in simple terms", onClick: () => setInput(t("Explain how transformers work in simple terms")) },
     ] : []),
     { Icon: ImageIcon, label: "Create an image", onClick: () => setActiveTab?.("generator") },
     { Icon: Mic, label: "Transcribe a recording", onClick: () => setActiveTab?.("speech") },
@@ -934,7 +939,7 @@ function TextChat({
                 type="button"
                 className="chat-attachment-remove"
                 onClick={() => setAttachments(prev => prev.filter(item => item.id !== att.id))}
-                aria-label={`Remove ${att.name}`}
+                aria-label={t("Remove {name}", { name: att.name })}
               >
                 <X size={14} />
               </button>
@@ -956,7 +961,7 @@ function TextChat({
             }
           }}
           placeholder={composerPlaceholder}
-          aria-label="Message"
+          aria-label={t("Message")}
           disabled={!status.ready || isBusy}
           rows={1}
         />
@@ -969,8 +974,8 @@ function TextChat({
               className="chat-composer-icon-btn"
               onClick={() => fileInputRef.current?.click()}
               disabled={!status.ready || isBusy}
-              aria-label="Attach files"
-              title={status.ready ? "Attach files (text/code) or images (vision models only)" : "Load a model to attach files"}
+              aria-label={t("Attach files")}
+              title={status.ready ? t("Attach files (text/code) or images (vision models only)") : t("Load a model to attach files")}
             >
               <Plus size={20} />
             </button>
@@ -980,10 +985,10 @@ function TextChat({
               onClick={() => setUseWebSearch((value) => !value)}
               disabled={!status.ready || isBusy}
               aria-pressed={useWebSearch}
-              title={useWebSearch ? "Disable web search" : "Enable web search"}
+              title={useWebSearch ? t("Disable web search") : t("Enable web search")}
             >
               <Globe2 size={15} />
-              <span>Web</span>
+              <span>{t("Web")}</span>
             </button>
             {status.ready && supportsThinking && (
               <button
@@ -991,10 +996,10 @@ function TextChat({
                 className={`chat-composer-chip ${deepThinkEnabled ? "active" : ""}`}
                 onClick={handleThinkingToggle}
                 aria-pressed={deepThinkEnabled}
-                title={deepThinkEnabled ? "Disable DeepThink reasoning" : "Enable DeepThink reasoning"}
+                title={deepThinkEnabled ? t("Disable DeepThink reasoning") : t("Enable DeepThink reasoning")}
               >
                 <Brain size={15} />
-                <span>Think</span>
+                <span>{t("Think")}</span>
               </button>
             )}
           </div>
@@ -1008,7 +1013,7 @@ function TextChat({
                 disabled={isBusy}
                 aria-haspopup="menu"
                 aria-expanded={showModelMenu}
-                title={status.ready ? status.settings?.model : "Choose a text model to load"}
+                title={status.ready ? status.settings?.model : t("Choose a text model to load")}
               >
                 {status.ready && <span className="chat-model-dot" aria-hidden="true" />}
                 <span className="chat-model-trigger-label">{modelLabel}</span>
@@ -1017,7 +1022,7 @@ function TextChat({
 
               {showModelMenu && (
                 <div className={`chat-model-menu ${hasMessages ? "up" : ""}`} role="menu">
-                  <div className="chat-model-menu-label">Text models</div>
+                  <div className="chat-model-menu-label">{t("Text models")}</div>
                   {models.length === 0 && (
                     <button
                       type="button"
@@ -1028,7 +1033,7 @@ function TextChat({
                         setActiveTab?.("models");
                       }}
                     >
-                      No models yet. Download one in Models
+                      {t("No models yet. Download one in Models")}
                     </button>
                   )}
                   {models.map((m) => {
@@ -1046,7 +1051,7 @@ function TextChat({
                         title={m.filename}
                       >
                         <span className="chat-model-menu-name">{m.filename.replace(/\.gguf$/i, "")}</span>
-                        {isActive && <span className="chat-model-menu-badge">Loaded</span>}
+                        {isActive && <span className="chat-model-menu-badge">{t("Loaded")}</span>}
                       </button>
                     );
                   })}
@@ -1062,7 +1067,7 @@ function TextChat({
                           setShowModelMenu(false);
                         }}
                       >
-                        Unload model
+                        {t("Unload model")}
                       </button>
                     </>
                   )}
@@ -1071,7 +1076,7 @@ function TextChat({
             </div>
 
             {isBusy && status.ready ? (
-              <button type="button" className="chat-composer-stop-btn" onClick={handleStopGeneration} aria-label="Stop generating" title="Stop generating">
+              <button type="button" className="chat-composer-stop-btn" onClick={handleStopGeneration} aria-label={t("Stop generating")} title={t("Stop generating")}>
                 <Square size={14} fill="currentColor" />
               </button>
             ) : (
@@ -1080,8 +1085,8 @@ function TextChat({
                 className="chat-composer-send-btn"
                 onClick={sendMessage}
                 disabled={(!input.trim() && attachments.length === 0) || !status.ready}
-                aria-label="Send message"
-                title="Send message"
+                aria-label={t("Send message")}
+                title={t("Send message")}
               >
                 <ArrowUp size={18} strokeWidth={2.25} />
               </button>
@@ -1094,32 +1099,32 @@ function TextChat({
 
   return (
     <div className="text-chat-layout">
-      <section className="text-chat-main" aria-label="Chat">
+      <section className="text-chat-main" aria-label={t("Chat")}>
         {loadingModel ? (
           <div className="chat-home">
             <div className="chat-loading">
               <LoaderCircle className="progress-spinner" size={28} aria-hidden="true" />
-              <h1 className="chat-home-title">Loading model</h1>
+              <h1 className="chat-home-title">{t("Loading model")}</h1>
               <p className="chat-loading-name">{loadingModel.replace(/\.gguf$/i, "")}</p>
               <p className="chat-loading-note">
-                Starting llama.cpp and loading the weights into memory. This can take up to 30 seconds depending on model size and hardware.
+                {t("Starting llama.cpp and loading the weights into memory. This can take up to 30 seconds depending on model size and hardware.")}
               </p>
               <button type="button" className="m3-btn m3-btn-outlined" onClick={handleCancelLlmLoad}>
                 <Square size={13} fill="currentColor" aria-hidden="true" />
-                <span>Cancel</span>
+                <span>{t("Cancel")}</span>
               </button>
             </div>
           </div>
         ) : !hasMessages ? (
           <div className="chat-home">
-            <h1 className="chat-home-title">What should we make today?</h1>
+            <h1 className="chat-home-title">{t("What should we make today?")}</h1>
             {composer}
             <ul className="chat-home-suggestions">
               {homeSuggestions.map(({ Icon, label, onClick }) => (
                 <li key={label}>
                   <button type="button" className="chat-home-suggestion" onClick={onClick}>
                     <Icon size={18} aria-hidden="true" />
-                    <span>{label}</span>
+                    <span>{t(label)}</span>
                   </button>
                 </li>
               ))}
@@ -1129,14 +1134,14 @@ function TextChat({
           <>
             <div className="chat-thread-bar">
               {!sidebarVisible && (
-                <button type="button" className="chat-thread-btn chat-thread-sidebar-btn" onClick={onToggleSidebar} aria-label="Open sidebar" title="Open sidebar">
+                <button type="button" className="chat-thread-btn chat-thread-sidebar-btn" onClick={onToggleSidebar} aria-label={t("Open sidebar")} title={t("Open sidebar")}>
                   <PanelLeft size={18} />
                 </button>
               )}
               <div
                 className="chat-context"
-                title={`Context used: ${contextUsed} / ${contextMax} tokens`}
-                aria-label={`Context used: ${contextPercent}%`}
+                title={t("Context used: {used} / {max} tokens", { used: contextUsed, max: contextMax })}
+                aria-label={t("Context used: {percent}%", { percent: contextPercent })}
               >
                 <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
                   <circle cx="10" cy="10" r="8" stroke="var(--border-color)" strokeWidth="2.5" fill="none" />
@@ -1148,7 +1153,7 @@ function TextChat({
                 </svg>
                 <span>{contextPercent}%</span>
               </div>
-              <button type="button" className="chat-thread-btn" onClick={handleClearChat} aria-label="Clear this chat" title="Clear this chat">
+              <button type="button" className="chat-thread-btn" onClick={handleClearChat} aria-label={t("Clear this chat")} title={t("Clear this chat")}>
                 <Trash2 size={16} />
               </button>
             </div>
@@ -1175,7 +1180,7 @@ function TextChat({
                       key={`${message.role}-${index}`}
                       className={`chat-message-row ${message.role === "user" ? "user" : "ai"}`}
                     >
-                      <span className="sr-only">{message.role === "user" ? "You said:" : "Assistant said:"}</span>
+                      <span className="sr-only">{message.role === "user" ? t("You said:") : t("Assistant said:")}</span>
                       <div className="chat-bubble-wrap">
                         {message.role === "assistant" && displayReasoning && (
                           <ChatThinkingSection
@@ -1191,7 +1196,7 @@ function TextChat({
                                 {displayContent.map((item, idx) => {
                                   if (item.type === "text") return <MarkdownRenderer key={idx} content={item.text} />;
                                   if (item.type === "image_url") return (
-                                    <img key={idx} src={item.image_url.url} alt="Attached image"
+                                    <img key={idx} src={item.image_url.url} alt={t("Attached image")}
                                       style={{ maxWidth: "240px", maxHeight: "180px", objectFit: "contain", borderRadius: "8px", marginTop: "4px" }}
                                     />
                                   );
@@ -1207,7 +1212,7 @@ function TextChat({
                           <div className="chat-sources">
                             <div className="chat-sources-title">
                               <Globe2 size={13} aria-hidden="true" />
-                              <span>Sources</span>
+                              <span>{t("Sources")}</span>
                             </div>
                             {message.webSources.map((source, sourceIndex) => (
                               <a key={`${source.url}-${sourceIndex}`} href={source.url} target="_blank" rel="noreferrer">
@@ -1221,16 +1226,16 @@ function TextChat({
                           <>
                             {message.generationStats.truncated && (
                               <div className="chat-generation-warning">
-                                Response reached the token limit. Ask "continue" or switch Max Response Tokens to Manual for a larger cap.
+                                {t("Response reached the token limit. Ask \"continue\" or switch Max Response Tokens to Manual for a larger cap.")}
                               </div>
                             )}
                             <div className={`chat-generation-stats ${message.generationStats.status}`}>
                               {message.generationStats.status === "starting" ? (
-                                <><LoaderCircle size={12} className="progress-spinner" /> {message.generationStats.web ? "Searching the web…" : message.generationStats.vision ? "Reading the image…" : "Thinking…"}</>
+                                <><LoaderCircle size={12} className="progress-spinner" /> {message.generationStats.web ? t("Searching the web…") : message.generationStats.vision ? t("Reading the image…") : t("Thinking…")}</>
                               ) : message.generationStats.status === "streaming" ? (
-                                <><Zap size={12} aria-hidden="true" /> {message.generationStats.tokensPerSecond.toFixed(1)} tok/s</>
+                                <><Zap size={12} aria-hidden="true" /> {t("{rate} tok/s", { rate: message.generationStats.tokensPerSecond.toFixed(1) })}</>
                               ) : (
-                                <>{message.generationStats.tokens} tokens · {formatGenerationTime(message.generationStats.seconds)}</>
+                                <>{t("{count} tokens · {time}", { count: message.generationStats.tokens, time: formatGenerationTime(message.generationStats.seconds) })}</>
                               )}
                             </div>
                           </>

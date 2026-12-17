@@ -1,0 +1,85 @@
+/* Right-to-left (Arabic) adjustments.
+   The stylesheets use logical properties (margin-inline-start, inset-inline-end...), so most of the
+   layout mirrors on its own once <html dir="rtl"> is set. This file covers what logical properties
+   cannot: transforms, directional icons and the Arabic font. */
+
+/* Arabic text: system fonts that ship with each OS, so it stays fully offline.
+   Inter stays first for Latin text and digits mixed into Arabic sentences. */
+:root[lang="ar-SA"] {
+  --font-sans: "Inter Variable", "SF Arabic", "Geeza Pro", "Noto Sans Arabic", "Segoe UI", Tahoma, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[dir="rtl"] body {
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+
+/* Toggle knobs slide the other way */
+[dir="rtl"] .m3-switch input:checked + .m3-switch-slider:before {
+  transform: translateX(-20px);
+}
+
+[dir="rtl"] .settings-switch[aria-checked="true"] .settings-switch-knob {
+  transform: translateX(-16px);
+}
+
+/* Arrows and chevrons that mean "forward"/"back" point the other way.
+   `scale` composes with any rotate() transform the component already applies. */
+[dir="rtl"] .lucide-chevron-right,
+[dir="rtl"] .lucide-chevron-left,
+[dir="rtl"] .lucide-arrow-right,
+[dir="rtl"] .lucide-arrow-left,
+[dir="rtl"] .lucide-panel-left-close,
+[dir="rtl"] .lucide-panel-left-open,
+[dir="rtl"] .lucide-panel-left {
+  scale: -1 1;
+}
+
+/* Code, file names, paths, model ids and numbers stay left-to-right inside Arabic text */
+[dir="rtl"] pre,
+[dir="rtl"] code,
+[dir="rtl"] kbd,
+[dir="rtl"] .ltr,
+[dir="rtl"] input[type="number"],
+[dir="rtl"] input[type="url"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+[dir="rtl"] pre {
+  text-align: left;
+}
+
+/* User-typed text follows what was typed: Arabic right-aligned, English left-aligned */
+[dir="rtl"] textarea,
+[dir="rtl"] input[type="text"],
+[dir="rtl"] input[type="search"],
+[dir="rtl"] input:not([type]) {
+  unicode-bidi: plaintext;
+}
+
+/* Language picker */
+.language-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--md-sys-color-surface-container-high, rgba(127, 127, 127, 0.12));
+}
+
+.language-switch button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.language-switch button[aria-pressed="true"] {
+  background: var(--md-sys-color-surface, #fff);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  font-weight: 600;
+}

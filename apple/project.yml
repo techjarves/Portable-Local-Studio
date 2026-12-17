@@ -1,0 +1,108 @@
+# Xcode project for the native Mac and iPhone/iPad apps.
+# The checked-in LocalStudio.xcodeproj is generated from this file:  cd apple && xcodegen
+name: LocalStudio
+options:
+  bundleIdPrefix: com.portableaistudio
+  developmentLanguage: en
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+
+packages:
+  # Apple's Core ML Stable Diffusion runtime (runs the CoreML model folders on the Neural Engine)
+  StableDiffusion:
+    url: https://github.com/apple/ml-stable-diffusion
+    from: 1.1.1
+  # Unpacks .zip model downloads on import
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    from: 0.9.19
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+
+targets:
+  LocalStudioMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Shared
+      - path: macOS
+    dependencies:
+      - package: StableDiffusion
+      - package: ZIPFoundation
+    info:
+      path: macOS/Info.plist
+      properties:
+        CFBundleDisplayName: Local Studio
+        CFBundleLocalizations: [en, ar]
+        CFBundleAllowMixedLocalizations: true
+        LSApplicationCategoryType: public.app-category.graphics-design
+        # Where the studio (scripts/, app/) lives. Defaults to this repository; changeable in Settings.
+        LSStudioRoot: $(SRCROOT)/..
+        NSMicrophoneUsageDescription: The studio records your voice to turn it into text.
+        NSAppleEventsUsageDescription: Opens Terminal to run the one-time studio setup.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    entitlements:
+      path: macOS/LocalStudio.entitlements
+      properties:
+        # Off on purpose: the app starts the studio's local server and reads models from any folder
+        com.apple.security.app-sandbox: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.portableaistudio.localstudio
+        PRODUCT_NAME: Local Studio
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+
+  LocalStudioiOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: iOS
+      # Models placed here by scripts/bundle-models.sh ship inside the app, ready offline from first launch
+      - path: BundledModels
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: StableDiffusion
+      - package: ZIPFoundation
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Local Studio
+        CFBundleLocalizations: [en, ar]
+        CFBundleAllowMixedLocalizations: true
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # Lets you drop model folders into the app from Finder (iPhone > Files) or the Files app
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSPhotoLibraryAddUsageDescription: Saves the images you create to your photo library.
+        NSLocalNetworkUsageDescription: Connects to the Local Studio running on your Mac.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    entitlements:
+      path: iOS/LocalStudio.entitlements
+      properties:
+        # Stable Diffusion needs more memory than the default app limit on iPhone
+        com.apple.developer.kernel.increased-memory-limit: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.portableaistudio.localstudio.ios
+        PRODUCT_NAME: Local Studio
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
