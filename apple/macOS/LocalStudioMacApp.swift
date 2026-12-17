@@ -55,7 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// `Abo Adel --selftest-generate <model folder> <output.png>` generates one image and quits.
+/// `Abo Adel --selftest-generate <model folder> <output.png> [base image]` generates one image (from the
+/// base image when given) and quits.
 /// Lets the native Core ML path be checked from a terminal without clicking through the UI.
 enum SelfTest {
     static func runIfRequested() {
@@ -71,7 +72,13 @@ enum SelfTest {
                 let loadStart = Date()
                 try await generator.load(model)
                 print("[selftest] loaded \(model.name) in \(String(format: "%.1f", Date().timeIntervalSince(loadStart)))s")
-                let result = try await generator.generate(GenerationRequest(prompt: "a peregrine falcon on a leather glove, Riyadh skyline at dusk, golden light, 85mm photo", steps: 20, guidance: 7, seed: 7))
+                var request = GenerationRequest(prompt: "a peregrine falcon on a leather glove, Riyadh skyline at dusk, golden light, 85mm photo", steps: 20, guidance: 7, seed: 7)
+                if args.count > index + 3 {
+                    request.startingImage = try BaseImage.load(from: URL(fileURLWithPath: args[index + 3]))
+                    request.strength = 0.6
+                    print("[selftest] image-to-image from \(args[index + 3]) (encoder: \(generator.supportsImageToImage))")
+                }
+                let result = try await generator.generate(request)
                 let saved = try gallery.save(result)
                 try? FileManager.default.removeItem(at: output)
                 try FileManager.default.copyItem(at: saved, to: output)

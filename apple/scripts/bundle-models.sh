@@ -52,8 +52,8 @@ for model in "${models[@]}"; do
   is_coreml_model "$model" || { echo "Not a CoreML Stable Diffusion model folder: $model" >&2; exit 1; }
   name="$(basename "$model")"
   echo "Bundling $name ($(du -sh "$model" | cut -f1))..."
-  # The safety checker and image encoder are not used by the app, so leave them out to save space
-  rsync -a --delete --exclude 'SafetyChecker.mlmodelc' --exclude 'VAEEncoder.mlmodelc' --exclude '.DS_Store' \
+  # The safety checker is not used by the app, so leave it out to save space
+  rsync -a --delete --exclude 'SafetyChecker.mlmodelc' --exclude '.DS_Store' \
     "$model/" "$DEST/$name/"
 done
 

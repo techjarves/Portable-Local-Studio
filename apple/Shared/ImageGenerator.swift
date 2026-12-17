@@ -1,15 +1,20 @@
 import Foundation
 import CoreML
 import CoreGraphics
+import ImageIO
 import StableDiffusion
 
-struct GenerationRequest: Sendable {
+struct GenerationRequest: @unchecked Sendable {
     var prompt: String
     var negativePrompt: String = ""
     var steps: Int = 20
     var guidance: Float = 7
     /// nil = random
     var seed: UInt32? = nil
+    /// A picture to start from (image-to-image); nil = text-to-image
+    var startingImage: CGImage? = nil
+    /// How far to move away from the starting image: low keeps it, high repaints it (0...1)
+    var strength: Float = 0.7
 }
 
 struct GeneratedImage: Identifiable {
@@ -22,13 +27,15 @@ struct GeneratedImage: Identifiable {
 }
 
 enum GeneratorError: LocalizedError {
-    case noModel, cancelled, noImage
+    case noModel, cancelled, noImage, noEncoder, unreadableImage
 
     var errorDescription: String? {
         switch self {
         case .noModel: return String(localized: "Pick a model first.")
         case .cancelled: return String(localized: "Stopped.")
         case .noImage: return String(localized: "The model finished without an image. Try again.")
+        case .noEncoder: return String(localized: "This model can't start from a picture because it has no VAEEncoder.mlmodelc. Remove the base image or pick a model that includes one.")
+        case .unreadableImage: return String(localized: "That file couldn't be read as an image.")
         }
     }
 }
@@ -62,6 +69,14 @@ final class ImageGenerator: ObservableObject {
 
     private var pipeline: PipelineBox?
     private var stopFlag: StopFlag?
+
+    /// Image-to-image needs the model's VAE encoder next to its other Core ML files
+    var supportsImageToImage: Bool {
+        guard let url = loadedModel?.url else { return false }
+        let fm = FileManager.default
+        return fm.fileExists(atPath: url.appendingPathComponent("VAEEncoder.mlmodelc").path)
+            || fm.fileExists(atPath: url.appendingPathComponent("VAEEncoder.mlpackage").path)
+    }
 
     var isBusy: Bool {
         switch phase {
@@ -117,6 +132,7 @@ final class ImageGenerator: ObservableObject {
 
     func generate(_ request: GenerationRequest) async throws -> GeneratedImage {
         guard let box = pipeline, let model = loadedModel else { throw GeneratorError.noModel }
+        if request.startingImage != nil, !supportsImageToImage { throw GeneratorError.noEncoder }
         let flag = StopFlag()
         stopFlag = flag
         phase = .generating(step: 0, total: request.steps)
@@ -132,6 +148,10 @@ final class ImageGenerator: ObservableObject {
                 config.guidanceScale = request.guidance
                 config.imageCount = 1
                 config.disableSafety = true
+                if let start = request.startingImage {
+                    config.startingImage = start
+                    config.strength = min(max(request.strength, 0.05), 0.99)
+                }
                 // DPM++ gives clean results in 20 steps; the default PNDM over-saturates at that count
                 config.schedulerType = .dpmSolverMultistepScheduler
                 let images = try box.pipeline.generateImages(configuration: config) { progress in
@@ -162,5 +182,45 @@ final class ImageGenerator: ObservableObject {
 
     func stop() {
         stopFlag?.set()
+    }
+}
+
+
+/// Turns a picked file or photo into the square 512x512 picture the encoder expects
+enum BaseImage {
+    static let side = 512
+
+    static func load(from data: Data) throws -> CGImage {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw GeneratorError.unreadableImage }
+        // Thumbnail creation applies the EXIF rotation, so phone photos aren't sideways
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 4096,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { throw GeneratorError.unreadableImage }
+        return try squared(image)
+    }
+
+    static func load(from url: URL) throws -> CGImage {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try load(from: Data(contentsOf: url))
+    }
+
+    /// Center-crops to a square, then scales to side x side
+    private static func squared(_ image: CGImage) throws -> CGImage {
+        let edge = min(image.width, image.height)
+        let crop = CGRect(x: (image.width - edge) / 2, y: (image.height - edge) / 2, width: edge, height: edge)
+        guard let cropped = image.cropping(to: crop),
+              let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { throw GeneratorError.unreadableImage }
+        context.interpolationQuality = .high
+        context.draw(cropped, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let result = context.makeImage() else { throw GeneratorError.unreadableImage }
+        return result
     }
 }

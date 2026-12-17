@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PhotosUI
 
 /// On-device image generation with the CoreML models: pick a model, describe the image, generate.
 struct CreateView: View {
@@ -15,6 +16,10 @@ struct CreateView: View {
     @AppStorage("create.steps") private var steps = 20
     @AppStorage("create.guidance") private var guidance = 7.0
     @State private var seedText = ""
+    @AppStorage("create.strength") private var strength = 0.7
+    @State private var baseImage: CGImage?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var isPickingImageFile = false
 
     @State private var models: [StudioModel] = []
     @State private var latest: GeneratedImage?
@@ -48,6 +53,7 @@ struct CreateView: View {
                 modelRow
                 promptEditor
                 presetsRow
+                baseImageSection
                 optionsSection
                 actionRow
                 statusView
@@ -60,6 +66,16 @@ struct CreateView: View {
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.folder, .zip], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first { importModel(url) }
+        }
+        .fileImporter(isPresented: $isPickingImageFile, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first { setBaseImage { try BaseImage.load(from: url) } }
+        }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                setBaseImage { try BaseImage.load(from: try await item.loadTransferable(type: Data.self) ?? Data()) }
+                photoItem = nil
+            }
         }
         .alert(String(localized: "Something went wrong"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -164,6 +180,56 @@ struct CreateView: View {
                     .buttonStyle(.plain)
                 }
             }
+        }
+    }
+
+    // MARK: Base image (image-to-image)
+
+    private var baseImageSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let baseImage {
+                HStack(alignment: .top, spacing: 14) {
+                    Image(decorative: baseImage, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 96, height: 96)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Starting from your picture").font(.subheadline.weight(.medium))
+                        Text("Strength: \(strength, specifier: "%.2f")").font(.caption)
+                        Slider(value: $strength, in: 0.1...0.95, step: 0.05)
+                        Text("Low keeps your picture; high repaints it more.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button(role: .destructive) { self.baseImage = nil } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Remove base image"))
+                }
+                if generator.loadedModel != nil, !generator.supportsImageToImage {
+                    Label("This model has no VAEEncoder, so it can't start from a picture.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Label("Add base image", systemImage: "photo.badge.plus")
+                    }
+                    Button { isPickingImageFile = true } label: {
+                        Label("From a file…", systemImage: "folder")
+                    }
+                }
+                .buttonStyle(.bordered)
+                Text("Optional: start from your own picture and let the model change it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func setBaseImage(_ load: @escaping () async throws -> CGImage) {
+        Task {
+            do { baseImage = try await load() } catch { errorMessage = error.localizedDescription }
         }
     }
 
@@ -360,7 +426,9 @@ struct CreateView: View {
             negativePrompt: negativePrompt,
             steps: steps,
             guidance: Float(guidance),
-            seed: UInt32(seedText.trimmingCharacters(in: .whitespaces))
+            seed: UInt32(seedText.trimmingCharacters(in: .whitespaces)),
+            startingImage: baseImage,
+            strength: Float(strength)
         )
         do {
             let result = try await generator.generate(request)

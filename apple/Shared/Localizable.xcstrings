@@ -47,6 +47,16 @@
         }
       }
     },
+    "Add base image": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أضف صورة أساسية"
+          }
+        }
+      }
+    },
     "Adding the model…": {
       "localizations": {
         "ar": {
@@ -247,6 +257,16 @@
         }
       }
     },
+    "From a file…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "من ملف…"
+          }
+        }
+      }
+    },
     "Generate": {
       "localizations": {
         "ar": {
@@ -323,6 +343,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "نشغّل %@…"
+          }
+        }
+      }
+    },
+    "Low keeps your picture; high repaints it more.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "القوة المنخفضة تحافظ على صورتك، والعالية تغيّرها أكثر."
           }
         }
       }
@@ -427,6 +457,16 @@
         }
       }
     },
+    "Optional: start from your own picture and let the model change it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختياري: ابدأ من صورتك الخاصة وخلّ الموديل يعدّل عليها."
+          }
+        }
+      }
+    },
     "Pick a model first.": {
       "localizations": {
         "ar": {
@@ -483,6 +523,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "حدّث الاستوديو"
+          }
+        }
+      }
+    },
+    "Remove base image": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "احذف الصورة الأساسية"
           }
         }
       }
@@ -607,6 +657,16 @@
         }
       }
     },
+    "Starting from your picture": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نبدأ من صورتك"
+          }
+        }
+      }
+    },
     "Starting the studio…": {
       "localizations": {
         "ar": {
@@ -657,6 +717,16 @@
         }
       }
     },
+    "Strength: %.2f": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "القوة: %.2f"
+          }
+        }
+      }
+    },
     "Studio": {
       "localizations": {
         "ar": {
@@ -683,6 +753,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "العنوان شكله مو صحيح. جرّب شي مثل 192.168.1.20"
+          }
+        }
+      }
+    },
+    "That file couldn't be read as an image.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما قدرنا نقرأ هذا الملف كصورة."
           }
         }
       }
@@ -793,6 +873,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "هذا مو موديل CoreML Stable Diffusion. اختر مجلد (أو .zip) فيه TextEncoder.mlmodelc و Unet.mlmodelc و VAEDecoder.mlmodelc و vocab.json و merges.txt."
+          }
+        }
+      }
+    },
+    "This model can't start from a picture because it has no VAEEncoder.mlmodelc. Remove the base image or pick a model that includes one.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الموديل ما يقدر يبدأ من صورة لأنه ما فيه VAEEncoder.mlmodelc. احذف الصورة الأساسية أو اختر موديل فيه."
+          }
+        }
+      }
+    },
+    "This model has no VAEEncoder, so it can't start from a picture.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الموديل ما فيه VAEEncoder، فما يقدر يبدأ من صورة."
           }
         }
       }
