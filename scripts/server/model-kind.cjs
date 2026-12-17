@@ -71,7 +71,7 @@ function readGgufArchitecture(buffer) {
   return null;
 }
 
-function readSafetensorsKeys(filePath, buffer) {
+function readSafetensorsHeader(filePath, buffer) {
   if (buffer.length < 8) return null;
   const headerLength = Number(buffer.readBigUInt64LE(0));
   if (!headerLength || headerLength > 200 * 1024 * 1024) return null;
@@ -79,10 +79,37 @@ function readSafetensorsKeys(filePath, buffer) {
     ? buffer.subarray(8, 8 + headerLength)
     : readStart(filePath, headerLength + 8).subarray(8);
   try {
-    return Object.keys(JSON.parse(header.toString("utf8")));
+    const parsed = JSON.parse(header.toString("utf8"));
+    const metadata = parsed.__metadata__ || {};
+    delete parsed.__metadata__;
+    return { keys: Object.keys(parsed), metadata };
   } catch (_) {
     return null;
   }
+}
+
+function readSafetensorsKeys(filePath, buffer) {
+  return readSafetensorsHeader(filePath, buffer)?.keys || null;
+}
+
+// Why a safetensors image file cannot be loaded on its own by stable-diffusion.cpp, or null.
+// LoRA/LyCORIS add-ons need a base checkpoint, and newer diffusion-transformer families
+// (Krea 2 and friends) ship as a diffusion-only file plus separate text encoder and VAE.
+function describeUnsupportedSafetensors(keys, metadata) {
+  const architecture = String(metadata["modelspec.architecture"] || "").toLowerCase();
+  const isAddon = /lora|lycoris|lokr|loha/.test(architecture)
+    || keys.some((key) => /\.(lora_(up|down|A|B)|lokr_w\d|hada_w\d)(\.|$)/.test(key));
+  if (isAddon) {
+    return { detail: "lora", reason: "is a LoRA/LyCORIS add-on, not a full model. It changes the style of a base model and cannot be loaded on its own." };
+  }
+  if (/krea|flux|hidream|qwen|wan|chroma|lumina|aura|cosmos/.test(architecture) || metadata._quantization_metadata) {
+    const family = architecture || "diffusion-transformer";
+    return {
+      detail: family,
+      reason: `is a ${family} diffusion-only checkpoint. It needs its own text encoder and VAE plus an engine that supports this architecture${metadata._quantization_metadata ? " and its custom INT8 quantization" : ""}, which the bundled stable-diffusion.cpp does not. Use an SD 1.5, SDXL or CoreML model instead.`,
+    };
+  }
+  return null;
 }
 
 /**
@@ -111,8 +138,11 @@ function detectModelKind(filePath) {
   if (lower.endsWith(".ckpt")) return { kind: "image", detail: "checkpoint" };
 
   if (lower.endsWith(".safetensors")) {
-    const keys = readSafetensorsKeys(filePath, buffer);
-    if (!keys) return { kind: "unknown", detail: "safetensors" };
+    const header = readSafetensorsHeader(filePath, buffer);
+    if (!header) return { kind: "unknown", detail: "safetensors" };
+    const { keys, metadata } = header;
+    const unsupported = describeUnsupportedSafetensors(keys, metadata);
+    if (unsupported) return { kind: "image", detail: unsupported.detail, unsupported: unsupported.reason };
     const has = (pattern) => keys.some((key) => pattern.test(key));
     if (has(/^(model\.diffusion_model|first_stage_model|cond_stage_model|conditioner|double_blocks|single_blocks|joint_blocks)\./)) {
       return { kind: "image", detail: "diffusion" };
@@ -137,4 +167,4 @@ function detectModelKindCached(filePath) {
   }
 }
 
-module.exports = { detectModelKind, detectModelKindCached, readGgufArchitecture, IMAGE_ARCHITECTURES };
+module.exports = { detectModelKind, detectModelKindCached, readGgufArchitecture, describeUnsupportedSafetensors, IMAGE_ARCHITECTURES };

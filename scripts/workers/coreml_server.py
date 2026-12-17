@@ -23,12 +23,56 @@ from python_coreml_stable_diffusion.pipeline import (
 
 
 
+# runwayml/stable-diffusion-v1-5 was removed from Hugging Face in 2024; this is its official mirror.
+SD15_REPO = "stable-diffusion-v1-5/stable-diffusion-v1-5"
+
 MODEL_VERSION_BY_NAME = {
-    "coreml-stable-diffusion-v1-5": "runwayml/stable-diffusion-v1-5",
-    "stable-diffusion-v1-5": "runwayml/stable-diffusion-v1-5",
+    "coreml-stable-diffusion-v1-5": SD15_REPO,
+    "stable-diffusion-v1-5": SD15_REPO,
     "stable-diffusion-v1-4": "CompVis/stable-diffusion-v1-4",
-    "cyberrealistic": "runwayml/stable-diffusion-v1-5",
+    "cyberrealistic": SD15_REPO,
 }
+
+# The scheduler every SD 1.x checkpoint ships with (scheduler/scheduler_config.json in the SD 1.5 repo)
+SD15_SCHEDULER_CONFIG = {
+    "num_train_timesteps": 1000,
+    "beta_start": 0.00085,
+    "beta_end": 0.012,
+    "beta_schedule": "scaled_linear",
+    "skip_prk_steps": True,
+    "set_alpha_to_one": False,
+    "steps_offset": 1,
+    "clip_sample": False,
+    "prediction_type": "epsilon",
+}
+
+
+def build_offline_reference_pipe(resource_dir: Path):
+    """Build what get_coreml_pipe needs (tokenizer + scheduler) from the files inside the model
+    folder, so SD 1.x CoreML models load fully offline with no multi-GB PyTorch download.
+    Returns None when the folder has no tokenizer files."""
+    vocab = resource_dir / "vocab.json"
+    merges = resource_dir / "merges.txt"
+    if not (vocab.is_file() and merges.is_file()):
+        return None
+    from types import SimpleNamespace
+    from transformers import CLIPTokenizer
+    from diffusers import DPMSolverMultistepScheduler
+
+    tokenizer = CLIPTokenizer(
+        vocab_file=str(vocab),
+        merges_file=str(merges),
+        bos_token="<|startoftext|>",
+        eos_token="<|endoftext|>",
+        unk_token="<|endoftext|>",
+        pad_token="<|endoftext|>",
+        model_max_length=77,
+    )
+    # DPM++ by default: SD 1.5's stock PNDM over-saturates CoreML output at the usual 20 steps.
+    # Requests that name a sampler still switch scheduler per image.
+    scheduler = DPMSolverMultistepScheduler.from_config(SD15_SCHEDULER_CONFIG)
+    # No PyTorch feature extractor offline, so the Core ML safety checker is skipped too
+    return SimpleNamespace(tokenizer=tokenizer, scheduler=scheduler, feature_extractor=None, safety_checker=None)
 
 
 def get_scheduler_class(name: str):
@@ -111,7 +155,7 @@ def infer_model_version(model_path: Path) -> str:
     for needle, version in MODEL_VERSION_BY_NAME.items():
         if needle in lower:
             return version
-    return "runwayml/stable-diffusion-v1-5"
+    return SD15_REPO
 
 
 def infer_model_sources(resource_dir: Path) -> str:
@@ -146,17 +190,21 @@ class CoreMLServerState:
         self.started_at = time.time()
         self.lock = threading.Lock()
 
-        # Load CoreML pipeline components on startup
-        print(f"[coreml-npu] Loading PyTorch reference configuration for model version: {self.model_version}", flush=True)
-        SDP = StableDiffusionXLPipeline if 'xl' in self.model_version else StableDiffusionPipeline
-        pytorch_pipe = SDP.from_pretrained(
-            self.model_version,
-            use_auth_token=True,
-        )
-
         compute_unit = os.environ.get("COREML_COMPUTE_UNIT", "CPU_AND_NE")
         sources = infer_model_sources(self.resources)
-        if not has_coreml_safety_checker(self.resources, sources, self.model_version):
+
+        # Load CoreML pipeline components on startup: offline from the model folder when possible
+        pytorch_pipe = None
+        if 'xl' not in self.model_version:
+            pytorch_pipe = build_offline_reference_pipe(self.resources)
+        if pytorch_pipe is not None:
+            print("[coreml-npu] Using the tokenizer bundled with the model (offline, no download).", flush=True)
+        else:
+            print(f"[coreml-npu] Loading PyTorch reference configuration for model version: {self.model_version}", flush=True)
+            SDP = StableDiffusionXLPipeline if 'xl' in self.model_version else StableDiffusionPipeline
+            pytorch_pipe = SDP.from_pretrained(self.model_version)
+
+        if pytorch_pipe.safety_checker is not None and not has_coreml_safety_checker(self.resources, sources, self.model_version):
             print("[coreml-npu] Safety checker Core ML model not found; running without safety checker.", flush=True)
             pytorch_pipe.safety_checker = None
 
