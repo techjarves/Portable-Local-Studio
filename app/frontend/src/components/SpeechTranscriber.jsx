@@ -24,6 +24,7 @@ import {
   transcribeSpeech,
 } from "../services/api";
 import { createMicRecorder, encodeWavPcm16, resampleLinear } from "../utils/audio";
+import { useI18n, translate as translateText } from "../i18n";
 import "../styles/transcribe.css";
 
 const LANGUAGE_OPTIONS = [
@@ -51,7 +52,7 @@ async function convertAudioFileTo16kWav(file) {
   try {
     decoded = await decoder.decodeAudioData(encoded);
   } catch (_) {
-    throw new Error(`Could not decode "${file.name}". Supported formats are the ones your browser can play, such as WAV, MP3, M4A, OGG, WebM and FLAC.`);
+    throw new Error(translateText("Could not decode \"{name}\". Supported formats are the ones your browser can play, such as WAV, MP3, M4A, OGG, WebM and FLAC.", { name: file.name }));
   }
   const mono = new Float32Array(decoded.length);
   for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
@@ -130,6 +131,7 @@ export default function SpeechTranscriber({
   speechSettings,
   setSpeechSettings,
 }) {
+  const { t } = useI18n();
   const [status, setStatus] = useState({ ready: false, running: false, backendInstalled: false, settings: {} });
   const [models, setModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState("");
@@ -196,12 +198,12 @@ export default function SpeechTranscriber({
   }, []);
 
   useEffect(() => {
-    refresh().catch((err) => showAlert?.({ title: "Speech status failed", message: err.message || String(err), danger: true }));
+    refresh().catch((err) => showAlert?.({ title: t("Speech status failed"), message: err.message || String(err), danger: true }));
     const interval = setInterval(() => {
       refresh().catch(() => {});
     }, 2000);
     return () => clearInterval(interval);
-  }, [refresh, showAlert]);
+  }, [refresh, showAlert, t]);
 
   useEffect(() => {
     if (!selectedTranscript) return;
@@ -289,18 +291,18 @@ export default function SpeechTranscriber({
       }
       await refresh();
     } catch (err) {
-      showAlert?.({ title: "Speech model did not load", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Speech model did not load"), message: err.message || String(err), danger: true });
     } finally {
       setIsLoadingModel(false);
     }
   };
 
   const handleStopRuntime = () => {
-    stopSpeech().then(refresh).catch((err) => showAlert?.({ title: "Could not stop the runtime", message: err.message || String(err), danger: true }));
+    stopSpeech().then(refresh).catch((err) => showAlert?.({ title: t("Could not stop the runtime"), message: err.message || String(err), danger: true }));
   };
 
   const handleRefresh = () => {
-    refresh().catch((err) => showAlert?.({ title: "Speech status failed", message: err.message || String(err), danger: true }));
+    refresh().catch((err) => showAlert?.({ title: t("Speech status failed"), message: err.message || String(err), danger: true }));
   };
 
   const startRecording = async () => {
@@ -308,7 +310,7 @@ export default function SpeechTranscriber({
       recorderRef.current = await createMicRecorder();
       setIsRecording(true);
     } catch (err) {
-      showAlert?.({ title: "Microphone unavailable", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Microphone unavailable"), message: err.message || String(err), danger: true });
     }
   };
 
@@ -329,7 +331,7 @@ export default function SpeechTranscriber({
       const wav = await convertAudioFileTo16kWav(file);
       setCurrentAudio(wav, file.name.replace(/\.[^.]+$/, "") + ".wav");
     } catch (err) {
-      showAlert?.({ title: "Unsupported audio", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Unsupported audio"), message: err.message || String(err), danger: true });
     } finally {
       setIsConvertingAudio(false);
     }
@@ -403,14 +405,14 @@ export default function SpeechTranscriber({
 
       if (transcription?.text?.toLowerCase().includes("foreign language")) {
         showAlert?.({
-          title: "Foreign language detected",
-          message: "The loaded model is English-only and cannot transcribe non-English speech. Download a multilingual Whisper model (for example Whisper Base Multilingual) in Models, load it, and transcribe again.",
+          title: t("Foreign language detected"),
+          message: t("The loaded model is English-only and cannot transcribe non-English speech. Download a multilingual Whisper model (for example Whisper Base Multilingual) in Models, load it, and transcribe again."),
           danger: false,
         });
       }
     } catch (err) {
       if (err.name !== "AbortError") {
-        showAlert?.({ title: "Transcription failed", message: err.message || String(err), danger: true });
+        showAlert?.({ title: t("Transcription failed"), message: err.message || String(err), danger: true });
       }
     } finally {
       abortRef.current = null;
@@ -439,19 +441,19 @@ export default function SpeechTranscriber({
       await navigator.clipboard.writeText(resultText);
       setCopied(true);
     } catch (err) {
-      showAlert?.({ title: "Could not copy", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Could not copy"), message: err.message || String(err), danger: true });
     }
   };
 
   const selectedModelInfo = installedModels.find((model) => model.filename === selectedModel);
-  const modelLabel = selectedModelInfo?.name || selectedModel || (installedModels.length ? "Choose a Whisper model" : "No Whisper models");
+  const modelLabel = selectedModelInfo?.name || selectedModel || (installedModels.length ? t("Choose a Whisper model") : t("No Whisper models"));
   const segments = Array.isArray(result?.raw?.transcription) ? result.raw.transcription : [];
   const hasSegments = segments.length > 0;
   const transcriptTitle = stripExtension(
     result?.displayName || result?.sourceFilename || result?.textFile || result?.filename || audioName,
-  ) || "Transcript";
-  const runtimeLabel = status.backendInstalled ? (status.ready ? "Ready" : "Installed") : "Backend missing";
-  const languageLabel = LANGUAGE_OPTIONS.find((item) => item.value === language)?.label || "Auto-detect";
+  ) || t("Transcript");
+  const runtimeLabel = status.backendInstalled ? (status.ready ? t("Ready") : t("Installed")) : t("Backend missing");
+  const languageLabel = t(LANGUAGE_OPTIONS.find((item) => item.value === language)?.label || "Auto-detect");
   const audioDuration = wavDurationSeconds(audioBlob);
 
   const modelPicker = (
@@ -463,7 +465,7 @@ export default function SpeechTranscriber({
         disabled={isTranscribing}
         aria-haspopup="menu"
         aria-expanded={showModelMenu}
-        title={selectedModel || "Choose a Whisper model"}
+        title={selectedModel || t("Choose a Whisper model")}
       >
         {isLoadingModel
           ? <LoaderCircle size={14} className="transcribe-spin" aria-hidden="true" />
@@ -474,10 +476,10 @@ export default function SpeechTranscriber({
 
       {showModelMenu && (
         <div className="chat-model-menu" role="menu">
-          <div className="chat-model-menu-label">Whisper models</div>
+          <div className="chat-model-menu-label">{t("Whisper models")}</div>
           {installedModels.length === 0 && (
             <div className="chat-model-menu-label transcribe-menu-note">
-              No models yet. Download one in Models, Speech models.
+              {t("No models yet. Download one in Models, Speech models.")}
             </div>
           )}
           {installedModels.map((model) => {
@@ -496,7 +498,7 @@ export default function SpeechTranscriber({
                 title={model.filename}
               >
                 <span className="chat-model-menu-name">{model.name || model.filename}</span>
-                {isActive && <span className="chat-model-menu-badge">Loaded</span>}
+                {isActive && <span className="chat-model-menu-badge">{t("Loaded")}</span>}
               </button>
             );
           })}
@@ -511,7 +513,7 @@ export default function SpeechTranscriber({
             }}
           >
             <RefreshCw size={14} aria-hidden="true" />
-            <span className="chat-model-menu-name">Refresh</span>
+            <span className="chat-model-menu-name">{t("Refresh")}</span>
           </button>
           {status.ready && (
             <button
@@ -524,7 +526,7 @@ export default function SpeechTranscriber({
               }}
             >
               <Square size={14} aria-hidden="true" />
-              <span className="chat-model-menu-name">Unload model</span>
+              <span className="chat-model-menu-name">{t("Unload model")}</span>
             </button>
           )}
         </div>
@@ -538,36 +540,36 @@ export default function SpeechTranscriber({
         type="button"
         className={`icon-btn ${showOptions ? "active" : ""}`}
         onClick={() => setShowOptions((open) => !open)}
-        aria-label="Runtime options"
-        title="Runtime options"
+        aria-label={t("Runtime options")}
+        title={t("Runtime options")}
         aria-haspopup="dialog"
         aria-expanded={showOptions}
       >
         <SlidersHorizontal size={18} aria-hidden="true" />
       </button>
       {showOptions && (
-        <div className="popover transcribe-popover" role="dialog" aria-label="Runtime options">
+        <div className="popover transcribe-popover" role="dialog" aria-label={t("Runtime options")}>
           <div className="transcribe-popover-status">
-            <span className="field-label">Runtime</span>
+            <span className="field-label">{t("Runtime")}</span>
             <span className={`tag ${status.ready ? "tag-success" : ""}`}>{runtimeLabel}</span>
           </div>
           <label className="field">
-            <span className="field-label">Backend</span>
+            <span className="field-label">{t("Backend")}</span>
             <select
               className="transcribe-input"
               value={backendPreference}
               onChange={(event) => setBackendPreference(event.target.value)}
             >
-              <option value="auto">Auto (GPU if installed)</option>
+              <option value="auto">{t("Auto (GPU if installed)")}</option>
               {(status.backends || []).map((backend) => (
                 <option key={backend.key} value={backend.key}>
-                  {backend.label}{backend.installed ? " - installed" : " - missing"}
+                  {backend.installed ? t("{name} - installed", { name: backend.label }) : t("{name} - missing", { name: backend.label })}
                 </option>
               ))}
             </select>
           </label>
           <label className="field">
-            <span className="field-label">Threads</span>
+            <span className="field-label">{t("Threads")}</span>
             <input
               className="transcribe-input"
               type="number"
@@ -576,7 +578,7 @@ export default function SpeechTranscriber({
               value={threads}
               onChange={(event) => setThreads(Math.max(1, Math.min(32, Number(event.target.value) || 1)))}
             />
-            <span className="field-hint">CPU threads whisper.cpp uses, 1 to 32.</span>
+            <span className="field-hint">{t("CPU threads whisper.cpp uses, 1 to 32.")}</span>
           </label>
           {selectedModel && !isSelectedRuntimeLoaded && (
             <button
@@ -586,7 +588,7 @@ export default function SpeechTranscriber({
               disabled={isLoadingModel || isTranscribing}
             >
               {isLoadingModel && <LoaderCircle size={14} className="transcribe-spin" aria-hidden="true" />}
-              {isLoadingModel ? "Loading" : "Load with these settings"}
+              {isLoadingModel ? t("Loading") : t("Load with these settings")}
             </button>
           )}
           {status.ready && (
@@ -597,7 +599,7 @@ export default function SpeechTranscriber({
               disabled={isTranscribing}
             >
               <Square size={14} aria-hidden="true" />
-              Stop runtime
+              {t("Stop runtime")}
             </button>
           )}
         </div>
@@ -610,7 +612,7 @@ export default function SpeechTranscriber({
       <div className="page-scroll">
         <div className="page-column">
           <header className="page-header">
-            <h1 className="page-title">Transcribe</h1>
+            <h1 className="page-title">{t("Transcribe")}</h1>
             <div className="transcribe-header-actions">
               {modelPicker}
               {optionsPopover}
@@ -620,12 +622,12 @@ export default function SpeechTranscriber({
           {status.error && <div className="text-progress error transcribe-notice">{status.error}</div>}
           {installedModels.length === 0 && (
             <div className="text-progress transcribe-notice">
-              Download a Whisper model in Models, Speech models, to start transcribing.
+              {t("Download a Whisper model in Models, Speech models, to start transcribing.")}
             </div>
           )}
           {!status.backendInstalled && installedModels.length > 0 && (
             <div className="text-progress transcribe-notice">
-              The whisper.cpp backend is not installed. Install it in Models, then refresh.
+              {t("The whisper.cpp backend is not installed. Install it in Models, then refresh.")}
             </div>
           )}
 
@@ -635,15 +637,15 @@ export default function SpeechTranscriber({
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            aria-label="Record or drop an audio file"
+            aria-label={t("Record or drop an audio file")}
           >
             {isRecording ? (
               <button
                 type="button"
                 className="transcribe-record-btn recording"
                 onClick={stopRecording}
-                aria-label="Stop recording"
-                title="Stop recording"
+                aria-label={t("Stop recording")}
+                title={t("Stop recording")}
               >
                 <Square size={22} fill="currentColor" aria-hidden="true" />
               </button>
@@ -653,8 +655,8 @@ export default function SpeechTranscriber({
                 className="transcribe-record-btn"
                 onClick={startRecording}
                 disabled={isTranscribing || isConvertingAudio}
-                aria-label="Start recording"
-                title="Start recording"
+                aria-label={t("Start recording")}
+                title={t("Start recording")}
               >
                 <Mic size={28} aria-hidden="true" />
               </button>
@@ -662,27 +664,27 @@ export default function SpeechTranscriber({
 
             {isRecording ? (
               <div className="transcribe-dropzone-title" aria-live="polite">
-                Recording <span className="transcribe-elapsed">{formatClock(recordingSeconds)}</span>
+                {t("Recording")} <span className="transcribe-elapsed">{formatClock(recordingSeconds)}</span>
               </div>
             ) : (
               <div className="transcribe-dropzone-title">
-                {isDragging ? "Drop to add this audio" : "Record, or drop an audio file"}
+                {isDragging ? t("Drop to add this audio") : t("Record, or drop an audio file")}
               </div>
             )}
             <div className="transcribe-dropzone-hint">
-              WAV, MP3, M4A, OGG, FLAC or WebM. Audio is converted to 16 kHz mono on this device.
+              {t("WAV, MP3, M4A, OGG, FLAC or WebM. Audio is converted to 16 kHz mono on this device.")}
             </div>
 
             <div className="transcribe-dropzone-actions">
               {isConvertingAudio ? (
                 <span className="text-progress" role="status">
                   <LoaderCircle size={14} className="transcribe-spin" aria-hidden="true" />
-                  Converting audio
+                  {t("Converting audio")}
                 </span>
               ) : (
                 <label className={`btn transcribe-upload ${isTranscribing || isRecording ? "disabled" : ""}`}>
                   <Upload size={15} aria-hidden="true" />
-                  <span>Upload audio</span>
+                  <span>{t("Upload audio")}</span>
                   <input
                     type="file"
                     className="transcribe-file-input"
@@ -697,18 +699,18 @@ export default function SpeechTranscriber({
             <div className="transcribe-chips">
               <label
                 className="chat-composer-chip transcribe-select-chip"
-                title={isEnglishOnly ? "This model only understands English" : "Spoken language"}
+                title={isEnglishOnly ? t("This model only understands English") : t("Spoken language")}
               >
                 <Languages size={15} aria-hidden="true" />
                 <span className="transcribe-chip-value" aria-hidden="true">{languageLabel}</span>
                 <ChevronDown size={14} aria-hidden="true" />
                 <select
-                  aria-label="Spoken language"
+                  aria-label={t("Spoken language")}
                   value={language}
                   onChange={(event) => setLanguage(event.target.value)}
                   disabled={isTranscribing}
                 >
-                  {LANGUAGE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  {LANGUAGE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{t(item.label)}</option>)}
                 </select>
               </label>
               <button
@@ -719,7 +721,7 @@ export default function SpeechTranscriber({
                 disabled={isTranscribing}
               >
                 <ArrowRightLeft size={15} aria-hidden="true" />
-                Translate to English
+                {t("Translate to English")}
               </button>
             </div>
           </section>
@@ -735,7 +737,7 @@ export default function SpeechTranscriber({
                     {isTranscribing && (
                       <span className="text-progress transcribe-inline-progress" role="status">
                         <LoaderCircle size={13} className="transcribe-spin" aria-hidden="true" />
-                        {isLoadingModel ? "Loading model" : "Transcribing locally"}
+                        {isLoadingModel ? t("Loading model") : t("Transcribing locally")}
                       </span>
                     )}
                   </div>
@@ -745,7 +747,7 @@ export default function SpeechTranscriber({
                   {isTranscribing ? (
                     <button type="button" className="btn" onClick={handleCancel}>
                       <Square size={13} aria-hidden="true" />
-                      Cancel
+                      {t("Cancel")}
                     </button>
                   ) : (
                     <>
@@ -754,8 +756,8 @@ export default function SpeechTranscriber({
                         className="icon-btn danger"
                         onClick={clearCurrentAudio}
                         disabled={isRecording}
-                        aria-label="Remove audio"
-                        title="Remove audio"
+                        aria-label={t("Remove audio")}
+                        title={t("Remove audio")}
                       >
                         <X size={16} aria-hidden="true" />
                       </button>
@@ -765,7 +767,7 @@ export default function SpeechTranscriber({
                         onClick={handleTranscribe}
                         disabled={!audioBlob || !selectedModel || !status.backendInstalled}
                       >
-                        {transcribedBlob === audioBlob ? "Transcribe again" : "Transcribe"}
+                        {transcribedBlob === audioBlob ? t("Transcribe again") : t("Transcribe")}
                       </button>
                     </>
                   )}
@@ -775,7 +777,7 @@ export default function SpeechTranscriber({
           )}
 
           {result && (
-            <section className="transcribe-result" aria-label="Transcript">
+            <section className="transcribe-result" aria-label={t("Transcript")}>
               <div className="transcribe-result-header">
                 <h2 className="transcribe-result-title" title={transcriptTitle}>{transcriptTitle}</h2>
                 <div className="transcribe-result-actions">
@@ -785,18 +787,18 @@ export default function SpeechTranscriber({
                     aria-pressed={showTimestamps}
                     onClick={() => setShowTimestamps(!showTimestamps)}
                     disabled={!hasSegments}
-                    title={hasSegments ? "Show timestamps" : "This transcript has no timestamps"}
+                    title={hasSegments ? t("Show timestamps") : t("This transcript has no timestamps")}
                   >
                     <Clock size={14} aria-hidden="true" />
-                    Timestamps
+                    {t("Timestamps")}
                   </button>
                   <button
                     type="button"
                     className="icon-btn"
                     onClick={copyText}
                     disabled={!resultText.trim()}
-                    aria-label={copied ? "Copied" : "Copy transcript"}
-                    title={copied ? "Copied" : "Copy transcript"}
+                    aria-label={copied ? t("Copied") : t("Copy transcript")}
+                    title={copied ? t("Copied") : t("Copy transcript")}
                   >
                     {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                   </button>
@@ -830,8 +832,8 @@ export default function SpeechTranscriber({
                   className="transcribe-text"
                   value={resultText}
                   onChange={(event) => setResultText(event.target.value)}
-                  aria-label="Transcript text"
-                  placeholder="No speech was found in this audio."
+                  aria-label={t("Transcript text")}
+                  placeholder={t("No speech was found in this audio.")}
                   spellCheck={false}
                 />
               )}

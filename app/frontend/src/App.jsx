@@ -8,6 +8,7 @@ import TextChat from "./components/TextChat";
 import SpeechTranscriber from "./components/SpeechTranscriber";
 import TextToSpeech from "./components/TextToSpeech";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput } from "./services/api";
+import { useI18n, translate } from "./i18n";
 import "./App.css";
 
 // Screens live in the URL hash (#/chat, #/chat/<id>, #/images, ...) so a refresh
@@ -35,6 +36,7 @@ function routeHash(tab, conversationId) {
 }
 
 function App() {
+  const { t } = useI18n();
   const dialogResolverRef = useRef(null);
   const [dialog, setDialog] = useState(null);
 
@@ -415,7 +417,7 @@ function App() {
 
     const ok = await showConfirm({
       title: "Delete Transcription",
-      message: `Are you sure you want to delete "${item.displayName || item.sourceFilename || "this transcription"}"? This action cannot be undone.`,
+      message: translate("Are you sure you want to delete \"{name}\"? This action cannot be undone.", { name: item.displayName || item.sourceFilename || translate("this transcription") }),
       confirmLabel: "Delete",
       danger: true
     });
@@ -460,7 +462,7 @@ function App() {
 
     const ok = await showConfirm({
       title: "Delete TTS Output",
-      message: `Are you sure you want to delete "${item.displayName || item.audioFile || "this audio"}"? This action cannot be undone.`,
+      message: translate("Are you sure you want to delete \"{name}\"? This action cannot be undone.", { name: item.displayName || item.audioFile || translate("this audio") }),
       confirmLabel: "Delete",
       danger: true
     });
@@ -546,7 +548,9 @@ function App() {
     const totalBytes = cleanupItems.reduce((sum, item) => sum + Number(item.sizeBytes || 0), 0);
     const ok = await showConfirm({
       title: "Clean Safe Files?",
-      message: `Delete ${cleanupItems.length} temporary/cache item${cleanupItems.length === 1 ? "" : "s"} and free about ${formatBytes(totalBytes)}?\n\nModels and generated outputs are not included.`,
+      message: translate(cleanupItems.length === 1
+        ? "Delete 1 temporary/cache item and free about {size}?\n\nModels and generated outputs are not included."
+        : "Delete {count} temporary/cache items and free about {size}?\n\nModels and generated outputs are not included.", { count: cleanupItems.length, size: formatBytes(totalBytes) }),
       confirmLabel: "Clean",
       danger: true,
     });
@@ -908,19 +912,19 @@ function App() {
       {dialog && (
         <div className="app-dialog-backdrop" role="presentation">
           <div className="app-dialog" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title">
-            <h3 id="app-dialog-title" className="app-dialog-title">{dialog.title}</h3>
-            <p className="app-dialog-message">{dialog.message}</p>
+            <h3 id="app-dialog-title" className="app-dialog-title">{t(dialog.title)}</h3>
+            <p className="app-dialog-message">{t(dialog.message)}</p>
             <div className="app-dialog-actions">
               {dialog.type === "confirm" && (
                 <button className="m3-btn m3-btn-outlined" onClick={() => closeDialog(false)}>
-                  {dialog.cancelLabel}
+                  {t(dialog.cancelLabel)}
                 </button>
               )}
               <button
                 className={`m3-btn ${dialog.danger ? "m3-btn-error" : "m3-btn-filled"}`}
                 onClick={() => closeDialog(true)}
               >
-                {dialog.confirmLabel}
+                {t(dialog.confirmLabel)}
               </button>
             </div>
           </div>

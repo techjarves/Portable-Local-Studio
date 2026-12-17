@@ -31,7 +31,7 @@
 
 .transcribe-popover {
   top: calc(100% + 8px);
-  right: 0;
+  inset-inline-end: 0;
   width: 300px;
 }
 

@@ -33,6 +33,7 @@ import {
   transcribeSpeech,
 } from "../services/api";
 import { createMicRecorder } from "../utils/audio";
+import { useI18n } from "../i18n";
 import "../styles/voice.css";
 
 const FALLBACK_VOICES = [
@@ -190,6 +191,7 @@ export default function TextToSpeech({
   outputs,
   onDeleteOutput,
 }) {
+  const { t } = useI18n();
   const [status, setStatus] = useState({ ready: false, running: false, runtimeInstalled: false, settings: {}, voices: [] });
   const [models, setModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState("");
@@ -254,12 +256,12 @@ export default function TextToSpeech({
   }, [ttsSettings?.model]);
 
   useEffect(() => {
-    refresh().catch((err) => showAlert?.({ title: "Couldn't read voice status", message: err.message || String(err), danger: true }));
+    refresh().catch((err) => showAlert?.({ title: t("Couldn't read voice status"), message: err.message || String(err), danger: true }));
     const interval = setInterval(() => {
       refresh().catch(() => {});
     }, 2500);
     return () => clearInterval(interval);
-  }, [refresh, showAlert]);
+  }, [refresh, showAlert, t]);
 
   useEffect(() => {
     if (!selectedOutput) return;
@@ -335,7 +337,7 @@ export default function TextToSpeech({
       updateTtsSetting("model", modelName);
       await refresh();
     } catch (err) {
-      showAlert?.({ title: "Couldn't load the voice model", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Couldn't load the voice model"), message: err.message || String(err), danger: true });
     } finally {
       setIsLoadingModel(false);
     }
@@ -346,12 +348,12 @@ export default function TextToSpeech({
       await stopTts();
       await refresh();
     } catch (err) {
-      showAlert?.({ title: "Couldn't stop the voice runtime", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Couldn't stop the voice runtime"), message: err.message || String(err), danger: true });
     }
   };
 
   const handleRefresh = () => {
-    refresh().catch((err) => showAlert?.({ title: "Couldn't read voice status", message: err.message || String(err), danger: true }));
+    refresh().catch((err) => showAlert?.({ title: t("Couldn't read voice status"), message: err.message || String(err), danger: true }));
   };
 
   const handleGenerate = async () => {
@@ -385,7 +387,7 @@ export default function TextToSpeech({
       await onOutputsChanged?.();
     } catch (err) {
       if (err.name !== "AbortError") {
-        showAlert?.({ title: "Couldn't generate speech", message: err.message || String(err), danger: true });
+        showAlert?.({ title: t("Couldn't generate speech"), message: err.message || String(err), danger: true });
       }
     } finally {
       abortRef.current = null;
@@ -446,12 +448,12 @@ export default function TextToSpeech({
       if (perPart) secondsLeft = Math.max(1, Math.round(((total - done) * perPart - (now - partAt)) / 1000));
     }
     const label = isLoadingModel || progress.phase === "Loading voice model"
-      ? "Loading voice model"
+      ? t("Loading voice model")
       : progress.phase === "Saving"
-        ? "Saving clip"
+        ? t("Saving clip")
         : total > 1
-          ? `Generating speech · part ${Math.min(done + 1, total)} of ${total}`
-          : "Generating speech";
+          ? t("Generating speech · part {part} of {total}", { part: Math.min(done + 1, total), total })
+          : t("Generating speech");
     return { percent, label, elapsed: Math.round(elapsed), secondsLeft };
   })();
 
@@ -492,7 +494,7 @@ export default function TextToSpeech({
     audio.play().catch((err) => {
       setPlayingId(null);
       if (err.name !== "AbortError") {
-        showAlert?.({ title: "Couldn't play the clip", message: err.message || String(err), danger: true });
+        showAlert?.({ title: t("Couldn't play the clip"), message: err.message || String(err), danger: true });
       }
     });
   };
@@ -546,12 +548,12 @@ export default function TextToSpeech({
     }
     const itemId = clip.filename || clip.metadata;
     if (!itemId) return;
-    const preview = (clip.text || clip.displayName || "this clip").slice(0, 60);
+    const preview = (clip.text || clip.displayName || t("this clip")).slice(0, 60);
     const ok = showConfirm
       ? await showConfirm({
-        title: "Delete clip",
-        message: `Delete "${preview}"? This can't be undone.`,
-        confirmLabel: "Delete",
+        title: t("Delete clip"),
+        message: t("Delete \"{preview}\"? This can't be undone.", { preview }),
+        confirmLabel: t("Delete"),
         danger: true,
       })
       : true;
@@ -562,20 +564,20 @@ export default function TextToSpeech({
       setSessionClips((prev) => prev.filter((item) => clipId(item) !== id));
       await onOutputsChanged?.();
     } catch (err) {
-      showAlert?.({ title: "Couldn't delete the clip", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Couldn't delete the clip"), message: err.message || String(err), danger: true });
     }
   };
 
   const isLoaded = status.ready && status.settings?.model === selectedModel;
   const selectedModelInfo = installedModels.find((model) => model.filename === selectedModel || model.id === selectedModel);
-  const modelLabel = selectedModelInfo?.name || selectedModel || (installedModels.length ? "Choose a model" : "No voice model");
-  const runtimeLabel = status.runtimeInstalled ? (status.ready ? "Ready" : "Installed") : "Runtime missing";
+  const modelLabel = selectedModelInfo?.name || selectedModel || (installedModels.length ? t("Choose a model") : t("No voice model"));
+  const runtimeLabel = status.runtimeInstalled ? (status.ready ? t("Ready") : t("Installed")) : t("Runtime missing");
   const charCount = text.trim().length;
   const canGenerate = Boolean(text.trim()) && Boolean(selectedModel) && status.runtimeInstalled;
 
   let notice = "";
-  if (installedModels.length === 0) notice = "Download a Kokoro model in Models, under TTS models, to start.";
-  else if (!status.runtimeInstalled) notice = "The voice runtime isn't installed. Run the TTS setup script for this platform.";
+  if (installedModels.length === 0) notice = t("Download a Kokoro model in Models, under TTS models, to start.");
+  else if (!status.runtimeInstalled) notice = t("The voice runtime isn't installed. Run the TTS setup script for this platform.");
 
   useEffect(() => {
     if (dictation !== "recording") return undefined;
@@ -595,7 +597,7 @@ export default function TextToSpeech({
       dictationRef.current = await createMicRecorder();
       setDictation("recording");
     } catch (err) {
-      showAlert?.({ title: "Microphone unavailable", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Microphone unavailable"), message: err.message || String(err), danger: true });
     }
   };
 
@@ -617,17 +619,17 @@ export default function TextToSpeech({
       const installed = speechModels.filter((model) => model.installed);
       const model = installed.find((item) => item.filename === speechStatus?.settings?.model)?.filename
         || installed[0]?.filename;
-      if (!model) throw new Error("Install a speech model on the Models screen to use dictation.");
+      if (!model) throw new Error(t("Install a speech model on the Models screen to use dictation."));
       const result = await transcribeSpeech(wav, { model, language: "auto", filename: "dictation.wav", save: false });
       const spoken = String(result?.text || "").replace(/\s+/g, " ").trim();
       if (!spoken) {
-        showAlert?.({ title: "Didn't catch that", message: "No speech was heard. Try again a little closer to the mic." });
+        showAlert?.({ title: t("Didn't catch that"), message: t("No speech was heard. Try again a little closer to the mic.") });
         return;
       }
       setText((prev) => (prev.trim() ? `${prev.replace(/\s+$/, "")} ${spoken}` : spoken));
       setTimeout(() => textareaRef.current?.focus(), 0);
     } catch (err) {
-      showAlert?.({ title: "Couldn't transcribe", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Couldn't transcribe"), message: err.message || String(err), danger: true });
     } finally {
       setDictation("idle");
     }
@@ -647,8 +649,8 @@ export default function TextToSpeech({
               if (canGenerate) handleGenerate();
             }
           }}
-          placeholder={dictation === "recording" ? "Listening… press Done when you've finished" : dictation === "transcribing" ? "Turning your speech into text…" : "Type something to speak, or use the mic"}
-          aria-label="Text to speak"
+          placeholder={dictation === "recording" ? t("Listening… press Done when you've finished") : dictation === "transcribing" ? t("Turning your speech into text…") : t("Type something to speak, or use the mic")}
+          aria-label={t("Text to speak")}
           maxLength={MAX_CHARS}
           rows={1}
         />
@@ -662,14 +664,14 @@ export default function TextToSpeech({
                 onClick={() => toggleMenu("voice")}
                 aria-haspopup="menu"
                 aria-expanded={openMenu === "voice"}
-                title="Voice"
+                title={t("Voice")}
               >
                 <User size={15} aria-hidden="true" />
                 <span>{currentVoice?.name || selectedVoice}</span>
               </button>
               {openMenu === "voice" && (
-                <div className="chat-model-menu up voice-menu-left" role="menu" aria-label="Voices">
-                  <div className="chat-model-menu-label">Voices</div>
+                <div className="chat-model-menu up voice-menu-left" role="menu" aria-label={t("Voices")}>
+                  <div className="chat-model-menu-label">{t("Voices")}</div>
                   {voices.map((voice) => (
                     <button
                       type="button"
@@ -684,7 +686,7 @@ export default function TextToSpeech({
                     >
                       <span className="chat-model-menu-name">{voice.name}</span>
                       <span className="voice-menu-meta">
-                        {[voice.gender, voice.language].filter(Boolean).join(" · ")}
+                        {[voice.gender && t(voice.gender), voice.language].filter(Boolean).join(" · ")}
                       </span>
                     </button>
                   ))}
@@ -699,16 +701,16 @@ export default function TextToSpeech({
                 onClick={() => toggleMenu("speed")}
                 aria-haspopup="dialog"
                 aria-expanded={openMenu === "speed"}
-                title="Speed"
+                title={t("Speed")}
               >
                 <Gauge size={15} aria-hidden="true" />
                 <span>{formatSpeed(speed)}</span>
               </button>
               {openMenu === "speed" && (
-                <div className="popover voice-popover-up" role="dialog" aria-label="Speed">
+                <div className="popover voice-popover-up" role="dialog" aria-label={t("Speed")}>
                   <div className="field">
                     <div className="voice-speed-head">
-                      <label className="field-label" htmlFor="voice-speed">Speed</label>
+                      <label className="field-label" htmlFor="voice-speed">{t("Speed")}</label>
                       <span className="voice-speed-value">{formatSpeed(speed)}</span>
                     </div>
                     <input
@@ -728,7 +730,7 @@ export default function TextToSpeech({
                   </div>
                   {speed !== 1 && (
                     <button type="button" className="btn voice-speed-reset" onClick={() => updateTtsSetting("speed", 1)}>
-                      Reset to 1×
+                      {t("Reset to 1×")}
                     </button>
                   )}
                 </div>
@@ -741,18 +743,18 @@ export default function TextToSpeech({
               <div className="voice-dictation" role="status">
                 <span className="voice-dictation-dot" aria-hidden="true" />
                 <span className="voice-dictation-time">{formatClock(dictationSeconds)}</span>
-                <button type="button" className="icon-btn" onClick={cancelDictation} aria-label="Cancel recording" title="Cancel">
+                <button type="button" className="icon-btn" onClick={cancelDictation} aria-label={t("Cancel recording")} title={t("Cancel")}>
                   <X size={16} aria-hidden="true" />
                 </button>
                 <button type="button" className="btn voice-dictation-done" onClick={finishDictation}>
                   <Check size={15} aria-hidden="true" />
-                  <span>Done</span>
+                  <span>{t("Done")}</span>
                 </button>
               </div>
             ) : dictation === "transcribing" ? (
               <span className="voice-generating" role="status">
                 <LoaderCircle size={14} className="voice-spin" aria-hidden="true" />
-                Transcribing
+                {t("Transcribing")}
               </span>
             ) : (
               <button
@@ -760,8 +762,8 @@ export default function TextToSpeech({
                 className="icon-btn voice-mic-btn"
                 onClick={startDictation}
                 disabled={isGenerating}
-                aria-label="Dictate with the microphone"
-                title="Dictate: speak and it becomes text"
+                aria-label={t("Dictate with the microphone")}
+                title={t("Dictate: speak and it becomes text")}
               >
                 <Mic size={18} aria-hidden="true" />
               </button>
@@ -769,7 +771,7 @@ export default function TextToSpeech({
             {isGenerating ? (
               <span className="voice-generating" role="status">
                 <LoaderCircle size={14} className="voice-spin" aria-hidden="true" />
-                {isLoadingModel ? "Loading model" : progressView?.percent != null ? `Generating ${progressView.percent}%` : "Generating"}
+                {isLoadingModel ? t("Loading model") : progressView?.percent != null ? t("Generating {percent}%", { percent: progressView.percent }) : t("Generating")}
               </span>
             ) : (
               <span className="voice-char-count" aria-live="polite">
@@ -781,8 +783,8 @@ export default function TextToSpeech({
                 type="button"
                 className="chat-composer-stop-btn"
                 onClick={handleCancel}
-                aria-label="Cancel generation"
-                title="Cancel generation"
+                aria-label={t("Cancel generation")}
+                title={t("Cancel generation")}
               >
                 <Square size={14} fill="currentColor" aria-hidden="true" />
               </button>
@@ -792,11 +794,11 @@ export default function TextToSpeech({
                 className="chat-composer-send-btn voice-speak-btn"
                 onClick={handleGenerate}
                 disabled={!canGenerate || dictation !== "idle"}
-                aria-label="Speak"
-                title={!selectedModel ? "Choose a voice model first" : !text.trim() ? "Type something to speak" : "Speak (Enter)"}
+                aria-label={t("Speak")}
+                title={!selectedModel ? t("Choose a voice model first") : !text.trim() ? t("Type something to speak") : t("Speak (Enter)")}
               >
                 <Volume2 size={16} aria-hidden="true" />
-                <span>Speak</span>
+                <span>{t("Speak")}</span>
               </button>
             )}
           </div>
@@ -911,7 +913,7 @@ export default function TextToSpeech({
       setCopiedId(id);
       setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1500);
     } catch (err) {
-      showAlert?.({ title: "Couldn't copy the text", message: err.message || String(err), danger: true });
+      showAlert?.({ title: t("Couldn't copy the text"), message: err.message || String(err), danger: true });
     }
   };
 
@@ -925,18 +927,18 @@ export default function TextToSpeech({
   };
 
   const player = loadedClip && (
-    <div className="voice-player" role="region" aria-label="Audio player">
+    <div className="voice-player" role="region" aria-label={t("Audio player")}>
       <div className="voice-player-top">
         <div className="voice-player-controls">
-          <button type="button" className="icon-btn" onClick={() => skipBy(-10)} aria-label="Back 10 seconds" title="Back 10s">
+          <button type="button" className="icon-btn" onClick={() => skipBy(-10)} aria-label={t("Back 10 seconds")} title={t("Back 10s")}>
             <RotateCcw size={17} aria-hidden="true" />
           </button>
           <button
             type="button"
             className="voice-player-play"
             onClick={() => togglePlay(loadedClip)}
-            aria-label={playingId === loadedId ? "Pause" : "Play"}
-            title={playingId === loadedId ? "Pause (Space)" : "Play (Space)"}
+            aria-label={playingId === loadedId ? t("Pause") : t("Play")}
+            title={playingId === loadedId ? t("Pause (Space)") : t("Play (Space)")}
           >
             {playingId === loadedId ? (
               <Pause size={17} fill="currentColor" aria-hidden="true" />
@@ -944,25 +946,25 @@ export default function TextToSpeech({
               <Play size={17} fill="currentColor" className="voice-play-icon" aria-hidden="true" />
             )}
           </button>
-          <button type="button" className="icon-btn" onClick={() => skipBy(10)} aria-label="Forward 10 seconds" title="Forward 10s">
+          <button type="button" className="icon-btn" onClick={() => skipBy(10)} aria-label={t("Forward 10 seconds")} title={t("Forward 10s")}>
             <RotateCw size={17} aria-hidden="true" />
           </button>
         </div>
 
         <div className="voice-player-info">
-          <span className="voice-player-title">{loadedClip.text || loadedClip.displayName || "Untitled clip"}</span>
+          <span className="voice-player-title">{loadedClip.text || loadedClip.displayName || t("Untitled clip")}</span>
           <span className="voice-player-sub">{loadedClip.voiceName || loadedClip.voice}</span>
         </div>
 
         <div className="voice-player-tools">
-          <div className="voice-player-rate" role="group" aria-label="Playback speed">
+          <div className="voice-player-rate" role="group" aria-label={t("Playback speed")}>
             <button
               type="button"
               className="voice-player-rate-btn"
               onClick={() => stepRate(-1)}
               disabled={playerPrefs.rate === PLAYBACK_RATES[0]}
-              aria-label="Slower"
-              title="Slower"
+              aria-label={t("Slower")}
+              title={t("Slower")}
             >
               <Minus size={14} aria-hidden="true" />
             </button>
@@ -970,8 +972,8 @@ export default function TextToSpeech({
               type="button"
               className="voice-player-rate-value"
               onClick={() => setPlayerPrefs((prev) => ({ ...prev, rate: 1 }))}
-              aria-label={`Playback speed ${formatSpeed(playerPrefs.rate)}, reset to 1×`}
-              title="Reset to 1×"
+              aria-label={t("Playback speed {speed}, reset to 1×", { speed: formatSpeed(playerPrefs.rate) })}
+              title={t("Reset to 1×")}
             >
               {formatSpeed(playerPrefs.rate)}
             </button>
@@ -980,8 +982,8 @@ export default function TextToSpeech({
               className="voice-player-rate-btn"
               onClick={() => stepRate(1)}
               disabled={playerPrefs.rate === PLAYBACK_RATES[PLAYBACK_RATES.length - 1]}
-              aria-label="Faster"
-              title="Faster"
+              aria-label={t("Faster")}
+              title={t("Faster")}
             >
               <Plus size={14} aria-hidden="true" />
             </button>
@@ -992,8 +994,8 @@ export default function TextToSpeech({
               type="button"
               className="icon-btn"
               onClick={() => setPlayerPrefs((prev) => ({ ...prev, muted: !prev.muted }))}
-              aria-label={playerPrefs.muted ? "Unmute" : "Mute"}
-              title={playerPrefs.muted ? "Unmute" : "Mute"}
+              aria-label={playerPrefs.muted ? t("Unmute") : t("Mute")}
+              title={playerPrefs.muted ? t("Unmute") : t("Mute")}
             >
               {playerPrefs.muted || playerPrefs.volume === 0 ? <VolumeX size={17} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
             </button>
@@ -1006,7 +1008,7 @@ export default function TextToSpeech({
               value={playerPrefs.muted ? 0 : playerPrefs.volume}
               onChange={(event) => setPlayerPrefs((prev) => ({ ...prev, volume: Number(event.target.value), muted: false }))}
               style={{ "--fill": `${(playerPrefs.muted ? 0 : playerPrefs.volume) * 100}%` }}
-              aria-label="Volume"
+              aria-label={t("Volume")}
             />
           </div>
 
@@ -1014,12 +1016,12 @@ export default function TextToSpeech({
             type="button"
             className="icon-btn"
             onClick={() => downloadUrl(loadedClip.url, loadedClip.audioFile || "tts.wav")}
-            aria-label="Download WAV"
-            title="Download WAV"
+            aria-label={t("Download WAV")}
+            title={t("Download WAV")}
           >
             <Download size={17} aria-hidden="true" />
           </button>
-          <button type="button" className="icon-btn" onClick={closePlayer} aria-label="Close player" title="Close player">
+          <button type="button" className="icon-btn" onClick={closePlayer} aria-label={t("Close player")} title={t("Close player")}>
             <X size={17} aria-hidden="true" />
           </button>
         </div>
@@ -1036,8 +1038,8 @@ export default function TextToSpeech({
           value={Math.min(currentTime, playerDuration || 0)}
           onChange={(event) => seekTo(Number(event.target.value))}
           style={{ "--fill": `${playerPercent}%` }}
-          aria-label="Seek"
-          aria-valuetext={`${formatClock(currentTime)} of ${formatClock(playerDuration)}`}
+          aria-label={t("Seek")}
+          aria-valuetext={t("{current} of {total}", { current: formatClock(currentTime), total: formatClock(playerDuration) })}
         />
         <span className="voice-player-time">{formatClock(playerDuration)}</span>
       </div>
@@ -1066,7 +1068,7 @@ export default function TextToSpeech({
       <div className="page-scroll">
         <div className="page-column">
           <header className="page-header">
-            <h2 className="page-title">Voice</h2>
+            <h2 className="page-title">{t("Voice")}</h2>
 
             <div ref={headerMenusRef} className="voice-header-tools">
               <div className="chat-model-picker">
@@ -1077,7 +1079,7 @@ export default function TextToSpeech({
                   disabled={isGenerating}
                   aria-haspopup="menu"
                   aria-expanded={openMenu === "model"}
-                  title={selectedModel || "Choose a Kokoro model"}
+                  title={selectedModel || t("Choose a Kokoro model")}
                 >
                   {isLoadingModel ? (
                     <LoaderCircle size={14} className="voice-spin" aria-hidden="true" />
@@ -1089,11 +1091,11 @@ export default function TextToSpeech({
                 </button>
 
                 {openMenu === "model" && (
-                  <div className="chat-model-menu" role="menu" aria-label="Voice models">
-                    <div className="chat-model-menu-label">Voice models</div>
+                  <div className="chat-model-menu" role="menu" aria-label={t("Voice models")}>
+                    <div className="chat-model-menu-label">{t("Voice models")}</div>
                     {installedModels.length === 0 && (
                       <div className="chat-model-menu-label voice-menu-empty">
-                        No models yet. Download one in Models.
+                        {t("No models yet. Download one in Models.")}
                       </div>
                     )}
                     {installedModels.map((model) => {
@@ -1113,7 +1115,7 @@ export default function TextToSpeech({
                           title={model.filename}
                         >
                           <span className="chat-model-menu-name">{model.name || model.filename}</span>
-                          {active && <span className="chat-model-menu-badge">Loaded</span>}
+                          {active && <span className="chat-model-menu-badge">{t("Loaded")}</span>}
                         </button>
                       );
                     })}
@@ -1127,7 +1129,7 @@ export default function TextToSpeech({
                         handleRefresh();
                       }}
                     >
-                      Refresh
+                      {t("Refresh")}
                     </button>
                   </div>
                 )}
@@ -1140,20 +1142,20 @@ export default function TextToSpeech({
                   onClick={() => toggleMenu("settings")}
                   aria-haspopup="dialog"
                   aria-expanded={openMenu === "settings"}
-                  aria-label="Runtime options"
-                  title="Runtime options"
+                  aria-label={t("Runtime options")}
+                  title={t("Runtime options")}
                 >
                   <Settings2 size={17} aria-hidden="true" />
                 </button>
                 {openMenu === "settings" && (
-                  <div className="popover voice-popover-down" role="dialog" aria-label="Runtime options">
+                  <div className="popover voice-popover-down" role="dialog" aria-label={t("Runtime options")}>
                     <div className="voice-runtime-row">
-                      <span className="field-label">Runtime</span>
+                      <span className="field-label">{t("Runtime")}</span>
                       <span className={`tag ${status.ready ? "tag-success" : ""}`}>{runtimeLabel}</span>
                     </div>
                     {status.error && <p className="voice-runtime-error">{status.error}</p>}
                     <p className="field-hint voice-runtime-hint">
-                      Kokoro runs locally. Stopping the runtime frees its memory; it starts again when you generate.
+                      {t("Kokoro runs locally. Stopping the runtime frees its memory; it starts again when you generate.")}
                     </p>
                     <div className="voice-runtime-actions">
                       <button
@@ -1166,7 +1168,7 @@ export default function TextToSpeech({
                         disabled={!status.ready}
                       >
                         <Square size={13} aria-hidden="true" />
-                        Stop runtime
+                        {t("Stop runtime")}
                       </button>
                     </div>
                   </div>
@@ -1192,16 +1194,17 @@ export default function TextToSpeech({
                 <div className="voice-progress-fill" style={progressView.percent != null ? { width: `${progressView.percent}%` } : undefined} />
               </div>
               <div className="voice-progress-meta">
-                {progressView.elapsed}s
-                {progressView.secondsLeft != null ? ` · about ${progressView.secondsLeft}s left` : ""}
+                {progressView.secondsLeft != null
+                  ? t("{elapsed}s · about {left}s left", { elapsed: progressView.elapsed, left: progressView.secondsLeft })
+                  : t("{elapsed}s", { elapsed: progressView.elapsed })}
               </div>
             </div>
           )}
 
           {clips.length === 0 && !isGenerating ? (
             <div className="empty-state voice-empty">
-              <div className="empty-state-title">Turn text into speech</div>
-              <p>Type below, pick a voice and speed, then press Enter.</p>
+              <div className="empty-state-title">{t("Turn text into speech")}</div>
+              <p>{t("Type below, pick a voice and speed, then press Enter.")}</p>
             </div>
           ) : (
             <ul className="row-list voice-clip-list">
@@ -1231,8 +1234,8 @@ export default function TextToSpeech({
                       className="voice-play-btn"
                       onClick={() => togglePlay(clip)}
                       disabled={!clip.url}
-                      aria-label={isPlaying ? "Pause clip" : "Play clip"}
-                      title={isPlaying ? "Pause" : "Play"}
+                      aria-label={isPlaying ? t("Pause clip") : t("Play clip")}
+                      title={isPlaying ? t("Pause") : t("Play")}
                     >
                       {isPlaying ? (
                         <Pause size={15} fill="currentColor" aria-hidden="true" />
@@ -1242,7 +1245,7 @@ export default function TextToSpeech({
                     </button>
 
                     {id === loadedId ? (
-                      <div className="row-item-main voice-clip-main is-reading" title="Click a word to jump there">
+                      <div className="row-item-main voice-clip-main is-reading" title={t("Click a word to jump there")}>
                         <span className="row-item-title voice-clip-text">{readingText(clip)}</span>
                         {meta && (
                           <span className="row-item-meta voice-clip-meta">
@@ -1252,10 +1255,10 @@ export default function TextToSpeech({
                         )}
                         {isCutShort(clip, playerDuration) && (
                           <span className="voice-cut-short">
-                            {`The audio stops at about "…${spokenUpTo(clip, playerDuration)}". This clip was made before long text was supported, so the rest was never spoken.`}
+                            {t("The audio stops at about \"…{words}\". This clip was made before long text was supported, so the rest was never spoken.", { words: spokenUpTo(clip, playerDuration) })}
                             <button type="button" className="btn voice-cut-short-btn" onClick={() => regenerateClip(clip)}>
                               <RotateCw size={14} aria-hidden="true" />
-                              <span>Regenerate in full</span>
+                              <span>{t("Regenerate in full")}</span>
                             </button>
                           </span>
                         )}
@@ -1269,7 +1272,7 @@ export default function TextToSpeech({
                       title={created}
                     >
                       <span className={`row-item-title voice-clip-text ${isActive ? "" : "is-clamped"}`}>
-                        {clip.text || clip.displayName || clip.audioFile || "Untitled clip"}
+                        {clip.text || clip.displayName || clip.audioFile || t("Untitled clip")}
                       </span>
                       {(meta || (isActive && created)) && (
                         <span className="row-item-meta voice-clip-meta">
@@ -1286,8 +1289,8 @@ export default function TextToSpeech({
                           type="button"
                           className="icon-btn"
                           onClick={() => copyClipText(clip)}
-                          aria-label={copiedId === id ? "Text copied" : "Copy text"}
-                          title={copiedId === id ? "Copied" : "Copy text"}
+                          aria-label={copiedId === id ? t("Text copied") : t("Copy text")}
+                          title={copiedId === id ? t("Copied") : t("Copy text")}
                         >
                           {copiedId === id ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                         </button>
@@ -1297,8 +1300,8 @@ export default function TextToSpeech({
                         className="icon-btn"
                         onClick={() => clip.url && downloadUrl(clip.url, clip.audioFile || "tts.wav")}
                         disabled={!clip.url}
-                        aria-label="Download WAV"
-                        title="Download WAV"
+                        aria-label={t("Download WAV")}
+                        title={t("Download WAV")}
                       >
                         <Download size={16} aria-hidden="true" />
                       </button>
@@ -1307,8 +1310,8 @@ export default function TextToSpeech({
                           type="button"
                           className="icon-btn danger"
                           onClick={(event) => handleDelete(clip, event)}
-                          aria-label="Delete clip"
-                          title="Delete clip"
+                          aria-label={t("Delete clip")}
+                          title={t("Delete clip")}
                         >
                           <Trash2 size={16} aria-hidden="true" />
                         </button>

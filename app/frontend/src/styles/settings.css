@@ -82,7 +82,7 @@
 .settings-switch-knob {
   position: absolute;
   top: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   width: 20px;
   height: 20px;
   border-radius: 50%;
@@ -137,7 +137,7 @@
 
 .settings-select-chevron {
   position: absolute;
-  right: 10px;
+  inset-inline-end: 10px;
   pointer-events: none;
   color: var(--md-sys-color-outline);
 }
@@ -227,7 +227,7 @@
 
 .settings-slider-value {
   min-width: 48px;
-  text-align: right;
+  text-align: end;
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
   color: var(--md-sys-color-on-surface-variant);
@@ -390,7 +390,7 @@
 }
 
 .settings-summary-tags-label {
-  margin-right: 2px;
+  margin-inline-end: 2px;
   font-size: 0.8rem;
   color: var(--md-sys-color-on-surface-variant);
 }
@@ -448,7 +448,7 @@
   background: var(--md-sys-color-surface);
   color: var(--md-sys-color-on-surface);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
@@ -497,7 +497,7 @@
 .settings-theme-check {
   position: absolute;
   top: 6px;
-  right: 6px;
+  inset-inline-end: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
