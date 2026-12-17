@@ -2048,6 +2048,13 @@ function detectedKindFor(fullPath, link = {}) {
   return link.missing ? "unknown" : detectModelKindCached(fullPath).kind;
 }
 
+// Why an image file in app/models cannot be loaded on its own (a LoRA, a Krea 2 diffusion-only
+// checkpoint...), or "" when it looks loadable. Shown in the UI and used to refuse the load early.
+function unsupportedReasonFor(fullPath, link = {}) {
+  if (link.missing) return "";
+  return detectModelKindCached(fullPath).unsupported || "";
+}
+
 function getLlmModels() {
   try {
     return readdirVisible(LLM_MODELS)
@@ -5697,6 +5704,11 @@ function getModelLoadIssue(modelPath) {
     return `${filename} is too small to be a complete image model (${formatBytes(size)}). Delete it and download/import it again.`;
   }
 
+  if (ext === ".safetensors") {
+    const unsupported = unsupportedReasonFor(modelPath);
+    if (unsupported) return `${filename} ${unsupported}`;
+  }
+
   if (ext === ".gguf") {
     const knownDiffusionOnlyGguf =
       lower === "stable-diffusion-xl-base-1.0-q4_0.gguf" ||
@@ -5807,11 +5819,13 @@ function getModelInfo(filename) {
     };
   }
 
+  const unsupported = unsupportedReasonFor(fullPath, link);
   return {
     filename: safeFilename,
     sizeBytes: stats.size,
     size: formatBytes(stats.size),
     detectedKind: detectedKindFor(fullPath, link),
+    ...(unsupported ? { unsupported: `${safeFilename} ${unsupported}` } : {}),
     ...link,
   };
 }

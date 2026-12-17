@@ -1,6 +1,7 @@
 import React, { memo, useMemo, useRef, useState, useEffect } from "react";
-import { Image, Box, Mic, Settings, Trash2, AudioLines, SquarePen, PanelLeftClose, Search, X, ChevronRight } from "lucide-react";
+import { Image, Box, Mic, Settings, Trash2, AudioLines, SquarePen, PanelLeftClose, Search, X, ChevronRight, Languages } from "lucide-react";
 import BrandMark from "./BrandMark";
+import { useI18n, translate, formatDate } from "../i18n";
 
 const SIDEBAR_MIN = 200;
 const SIDEBAR_MAX = 420;
@@ -17,8 +18,6 @@ function readSidebarWidth() {
     return SIDEBAR_DEFAULT;
   }
 }
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function formatGb(value) {
   const number = Number(value);
@@ -38,10 +37,11 @@ function friendlyFileTitle(name) {
   const base = String(name).replace(/\.(wav|mp3|m4a|ogg|flac|webm|txt|json)$/i, "");
   const stamp = base.match(/^[a-z]+-(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})/i);
   if (stamp) {
-    const [, , month, day, hour, minute] = stamp;
-    const h = Number(hour);
-    const time = `${h % 12 || 12}:${minute} ${h < 12 ? "AM" : "PM"}`;
-    return `Recording, ${MONTHS[Number(month) - 1]} ${Number(day)}, ${time}`;
+    const [, year, month, day, hour, minute] = stamp;
+    const when = formatDate(new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute)), {
+      month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    });
+    return translate("Recording, {when}", { when });
   }
   const words = base.replace(/[-_]+/g, " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -50,7 +50,7 @@ function friendlyFileTitle(name) {
 // Older chats were saved with titles cut at 26 characters plus "..."; rebuild them from the first message
 function chatTitle(conv) {
   const title = conv.title || "";
-  if (!title.endsWith("...")) return title || "Chat";
+  if (!title.endsWith("...")) return title || translate("Chat");
   const first = (conv.messages || []).find((m) => m.role === "user");
   const content = Array.isArray(first?.content)
     ? first.content.find((part) => part.type === "text")?.text
@@ -79,6 +79,7 @@ function readOpenSections() {
 }
 
 function RecentSection({ id, label, items, isOpen, onToggle }) {
+  const { t } = useI18n();
   if (items.length === 0) return null;
   const listId = `sidebar-section-${id}`;
   return (
@@ -117,8 +118,8 @@ function RecentSection({ id, label, items, isOpen, onToggle }) {
                   e.stopPropagation();
                   item.remove(e);
                 }}
-                aria-label={`${item.deleteLabel}: ${item.title}`}
-                title={item.deleteLabel}
+                aria-label={`${t(item.deleteLabel)}: ${item.title}`}
+                title={t(item.deleteLabel)}
               >
                 <Trash2 size={15} />
               </button>
@@ -148,6 +149,7 @@ function Sidebar({
   setSelectedSpeechTranscript,
   onDeleteSpeechTranscription,
 }) {
+  const { t, lang, setLang, dir } = useI18n();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchRef = useRef(null);
@@ -166,7 +168,8 @@ function Sidebar({
     const startWidth = width;
     setResizing(true);
     document.body.style.cursor = "col-resize";
-    const onMove = (moveEvent) => setWidth(clampWidth(startWidth + moveEvent.clientX - startX));
+    const sign = dir === "rtl" ? -1 : 1;
+    const onMove = (moveEvent) => setWidth(clampWidth(startWidth + sign * (moveEvent.clientX - startX)));
     const onUp = () => {
       setResizing(false);
       document.body.style.cursor = "";
@@ -178,7 +181,7 @@ function Sidebar({
   };
 
   const resizeWithKeys = (event) => {
-    const step = event.shiftKey ? 40 : 16;
+    const step = (event.shiftKey ? 40 : 16) * (dir === "rtl" ? -1 : 1);
     const nextWidth = {
       ArrowLeft: (current) => current - step,
       ArrowRight: (current) => current + step,
@@ -233,7 +236,7 @@ function Sidebar({
 
     const transcripts = speechTranscriptions.map((item) => ({
       key: `speech:${speechId(item)}`,
-      title: friendlyFileTitle(item.displayName || item.sourceFilename || item.textFile || item.filename) || "Transcript",
+      title: friendlyFileTitle(item.displayName || item.sourceFilename || item.textFile || item.filename) || translate("Transcript"),
       time: toTime(item.modifiedAt || item.createdAt),
       isActive: activeTab === "speech" && speechId(selectedSpeechTranscript) === speechId(item),
       open: () => {
@@ -245,20 +248,20 @@ function Sidebar({
     }));
 
     return [
-      { id: "chats", label: "Chats", items: chats.filter(matches).sort(newestFirst) },
-      { id: "transcriptions", label: "Transcriptions", items: transcripts.filter(matches).sort(newestFirst) },
+      { id: "chats", label: t("Chats"), items: chats.filter(matches).sort(newestFirst) },
+      { id: "transcriptions", label: t("Transcriptions"), items: transcripts.filter(matches).sort(newestFirst) },
     ];
   }, [
     query, conversations, speechTranscriptions, activeTab, activeConversationId,
     selectedSpeechTranscript, setActiveTab, setActiveConversationId,
-    setSelectedSpeechTranscript, onDeleteConversation, onDeleteSpeechTranscription
+    setSelectedSpeechTranscript, onDeleteConversation, onDeleteSpeechTranscription, t
   ]);
 
   const navItems = [
-    { tab: "generator", label: "Images", Icon: Image },
-    { tab: "speech", label: "Transcribe", Icon: Mic },
-    { tab: "tts", label: "Voice", Icon: AudioLines },
-    { tab: "models", label: "Models", Icon: Box },
+    { tab: "generator", label: t("Images"), Icon: Image },
+    { tab: "speech", label: t("Transcribe"), Icon: Mic },
+    { tab: "tts", label: t("Voice"), Icon: AudioLines },
+    { tab: "models", label: t("Models"), Icon: Box },
   ];
 
   const isNewChatActive = activeTab === "chat" && !activeConversationId;
@@ -269,18 +272,18 @@ function Sidebar({
     <aside
       className={`sidebar ${collapsed ? "collapsed" : ""} ${resizing ? "resizing" : ""}`}
       style={{ "--sidebar-width": `${width}px` }}
-      aria-label="Sidebar"
+      aria-label={t("Sidebar")}
     >
       <div
         className="sidebar-resize-handle"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize sidebar"
+        aria-label={t("Resize sidebar")}
         aria-valuemin={SIDEBAR_MIN}
         aria-valuemax={SIDEBAR_MAX}
         aria-valuenow={width}
         tabIndex={0}
-        title="Drag to resize, double-click to reset"
+        title={t("Drag to resize, double-click to reset")}
         onPointerDown={startResize}
         onDoubleClick={() => setWidth(SIDEBAR_DEFAULT)}
         onKeyDown={resizeWithKeys}
@@ -288,20 +291,29 @@ function Sidebar({
       <div className="sidebar-header">
         <div className="sidebar-brand">
           <BrandMark className="sidebar-mark" size={24} title="Local Studio" />
-          <span className="sidebar-brand-name">Local Studio</span>
+          <span className="sidebar-brand-name" dir="ltr">Local Studio</span>
         </div>
         <div className="sidebar-header-actions">
           <button
             type="button"
             className={`sidebar-icon-btn ${searchOpen ? "active" : ""}`}
             onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-            aria-label="Search history"
+            aria-label={t("Search history")}
             aria-expanded={searchOpen}
-            title="Search history"
+            title={t("Search history")}
           >
             <Search size={20} />
           </button>
-          <button type="button" className="sidebar-icon-btn" onClick={onToggleSidebar} aria-label="Close sidebar" title="Close sidebar">
+          <button
+            type="button"
+            className="sidebar-icon-btn"
+            onClick={() => setLang(lang === "ar" ? "en" : "ar")}
+            aria-label={lang === "ar" ? "Switch to English" : "التبديل للعربي"}
+            title={lang === "ar" ? "English" : "عربي"}
+          >
+            <Languages size={20} />
+          </button>
+          <button type="button" className="sidebar-icon-btn" onClick={onToggleSidebar} aria-label={t("Close sidebar")} title={t("Close sidebar")}>
             <PanelLeftClose size={20} />
           </button>
         </div>
@@ -316,18 +328,18 @@ function Sidebar({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && closeSearch()}
-            placeholder="Search chats and recordings"
-            aria-label="Search chats and recordings"
+            placeholder={t("Search chats and recordings")}
+            aria-label={t("Search chats and recordings")}
           />
           {query && (
-            <button type="button" className="sidebar-search-clear" onClick={() => setQuery("")} aria-label="Clear search">
+            <button type="button" className="sidebar-search-clear" onClick={() => setQuery("")} aria-label={t("Clear search")}>
               <X size={14} />
             </button>
           )}
         </div>
       )}
 
-      <nav className="nav-list" aria-label="Main">
+      <nav className="nav-list" aria-label={t("Main")}>
         <div
           className={`nav-item ${isNewChatActive ? "active" : ""}`}
           role="button"
@@ -337,7 +349,7 @@ function Sidebar({
           onKeyDown={activateOnKey}
         >
           <SquarePen size={20} aria-hidden="true" />
-          <span>New chat</span>
+          <span>{t("New chat")}</span>
         </div>
         {navItems.map(({ tab, label, Icon }) => (
           <div
@@ -368,7 +380,7 @@ function Sidebar({
         ))}
         {!hasResults && (
           <p className="sidebar-recents-empty">
-            {query ? "No matches." : "Your chats and recordings will show up here."}
+            {query ? t("No matches.") : t("Your chats and recordings will show up here.")}
           </p>
         )}
       </div>
@@ -383,14 +395,14 @@ function Sidebar({
           onKeyDown={activateOnKey}
         >
           <Settings size={20} aria-hidden="true" />
-          <span>Settings</span>
+          <span>{t("Settings")}</span>
         </div>
         <div className="sidebar-device" title={`${specs.cpu_name} · ${specs.gpu_name} · ${specs.os_name}`}>
           <span className="sidebar-device-avatar" aria-hidden="true">
             {(deviceName || "PC").replace(/^Apple\s+/i, "").slice(0, 2).toUpperCase()}
           </span>
           <span className="sidebar-device-name">{deviceName}</span>
-          <span className="sidebar-device-stats">
+          <span className="sidebar-device-stats" dir="ltr">
             {formatGb(telemetry?.ram_used_gb)}/{formatGb(telemetry?.ram_total_gb || specs.ram_total_gb)} GB
           </span>
         </div>

@@ -24,19 +24,19 @@
 
 .voice-popover-down {
   top: calc(100% + 8px);
-  right: 0;
+  inset-inline-end: 0;
   width: 300px;
 }
 
 .voice-popover-up {
   bottom: calc(100% + 8px);
-  left: 0;
+  inset-inline-start: 0;
   width: 280px;
 }
 
 .voice-menu-left {
-  left: 0;
-  right: auto;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
   width: 280px;
 }
 
@@ -142,7 +142,7 @@
 
 /* Play triangle sits visually left of centre; nudge it. */
 .voice-play-icon {
-  margin-left: 2px;
+  margin-inline-start: 2px;
 }
 
 .voice-clip-main {
@@ -154,7 +154,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -344,7 +344,7 @@
 @media (prefers-reduced-motion: reduce) {
   .voice-progress-bar.is-indeterminate .voice-progress-fill {
     animation: none;
-    left: 0;
+    inset-inline-start: 0;
     width: 100%;
     opacity: 0.4;
   }
@@ -577,7 +577,7 @@
 .voice-clip.is-loaded::after {
   content: "";
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   bottom: 0;
   width: var(--voice-row-progress, 0%);
   height: 2px;

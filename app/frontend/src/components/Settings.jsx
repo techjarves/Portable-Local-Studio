@@ -14,6 +14,7 @@ import {
   getBackendOptions,
 } from "../services/api";
 import { THEMES } from "../themes";
+import { useI18n, LANGUAGES } from "../i18n";
 import "../styles/settings.css";
 
 const ASPECT_RATIOS = [
@@ -147,7 +148,10 @@ const TIER_CONFIG = {
   low: { label: "Potato PC", profile: "potato" },
 };
 
+const PROFILE_LABELS = { potato: "Potato", balanced: "Balanced", high: "High", custom: "Custom" };
+
 function HardwareSummary({ specs }) {
+  const { t } = useI18n();
   if (!specs?.tier) return null;
   const tierKey = TIER_CONFIG[specs.tier] ? specs.tier : "low";
   const tier = TIER_CONFIG[tierKey];
@@ -157,27 +161,27 @@ function HardwareSummary({ specs }) {
 
   const parts = [
     specs.cpu_name,
-    specs.cpu_cores_physical ? `${specs.cpu_cores_physical} cores` : null,
-    specs.ram_total_gb ? `${specs.ram_total_gb} GB RAM` : null,
+    specs.cpu_cores_physical ? t("{count} cores", { count: specs.cpu_cores_physical }) : null,
+    specs.ram_total_gb ? t("{size} GB RAM", { size: specs.ram_total_gb }) : null,
     specs.gpu_name && specs.gpu_name !== "Loading..." ? specs.gpu_name : null,
-    specs.gpu_vram_gb > 0 ? `${specs.gpu_vram_gb} GB VRAM` : null,
+    specs.gpu_vram_gb > 0 ? t("{size} GB VRAM", { size: specs.gpu_vram_gb }) : null,
   ].filter(Boolean);
 
   return (
     <div className="settings-summary">
       <div className="settings-summary-head">
         <span className={`settings-tier-dot tier-${tierKey}`} aria-hidden="true" />
-        <span className="settings-summary-title">{tier.label}</span>
+        <span className="settings-summary-title">{t(tier.label)}</span>
       </div>
       {parts.length > 0 && <div className="settings-summary-meta">{parts.join(" · ")}</div>}
       {rec && (
-        <div className="settings-summary-tags" aria-label="Recommended settings">
-          <span className="settings-summary-tags-label">Recommended</span>
-          {rec.contextSize !== undefined && <span className="tag">Context {rec.contextSize}</span>}
-          {rec.threads !== undefined && <span className="tag">Threads {rec.threads}</span>}
+        <div className="settings-summary-tags" aria-label={t("Recommended settings")}>
+          <span className="settings-summary-tags-label">{t("Recommended")}</span>
+          {rec.contextSize !== undefined && <span className="tag">{t("Context {value}", { value: rec.contextSize })}</span>}
+          {rec.threads !== undefined && <span className="tag">{t("Threads {value}", { value: rec.threads })}</span>}
           {rec.cacheTypeK && <span className="tag">KV {rec.cacheTypeK}</span>}
-          {rec.batchSize !== undefined && <span className="tag">Batch {rec.batchSize}</span>}
-          <span className="tag">Profile {rec.performanceProfile || tier.profile}</span>
+          {rec.batchSize !== undefined && <span className="tag">{t("Batch {value}", { value: rec.batchSize })}</span>}
+          <span className="tag">{t("Profile {name}", { name: t(PROFILE_LABELS[rec.performanceProfile || tier.profile] || rec.performanceProfile || tier.profile) })}</span>
         </div>
       )}
     </div>
@@ -215,6 +219,7 @@ function Settings({
   fontSize,
   setFontSize,
 }) {
+  const { lang, dir, setLang, t } = useI18n();
   const [llmStatus, setLlmStatus] = useState({ ready: false, settings: {} });
   const [llmBackends, setLlmBackends] = useState({ available: [], candidates: [] });
   const [llmStats, setLlmStats] = useState({ benchmarks: [] });
@@ -252,18 +257,18 @@ function Settings({
         await stopLlm();
         setLlmStatus((prev) => ({ ...prev, ready: false, running: false }));
         showAlert({
-          title: "Text settings saved",
-          message: "The running text model was unloaded so the new settings apply on the next load."
+          title: t("Text settings saved"),
+          message: t("The running text model was unloaded so the new settings apply on the next load.")
         });
       } else {
         showAlert({
-          title: "Text settings saved",
-          message: "The new settings apply the next time a text model loads."
+          title: t("Text settings saved"),
+          message: t("The new settings apply the next time a text model loads.")
         });
       }
     } catch (err) {
       showAlert({
-        title: "Save Failed",
+        title: t("Save Failed"),
         message: err.message || String(err),
         danger: true
       });
@@ -284,8 +289,10 @@ function Settings({
   const handleTabKeyDown = (e) => {
     const index = SECTIONS.findIndex((s) => s.id === activeSection);
     let next = null;
-    if (e.key === "ArrowRight") next = SECTIONS[(index + 1) % SECTIONS.length];
-    else if (e.key === "ArrowLeft") next = SECTIONS[(index - 1 + SECTIONS.length) % SECTIONS.length];
+    const forwardKey = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
+    const backKey = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
+    if (e.key === forwardKey) next = SECTIONS[(index + 1) % SECTIONS.length];
+    else if (e.key === backKey) next = SECTIONS[(index - 1 + SECTIONS.length) % SECTIONS.length];
     else if (e.key === "Home") next = SECTIONS[0];
     else if (e.key === "End") next = SECTIONS[SECTIONS.length - 1];
     if (!next) return;
@@ -372,7 +379,7 @@ function Settings({
           setBackendDownload((prev) => ({
             ...prev,
             active: false,
-            error: err.message || "Download failed",
+            error: err.message || t("Download failed"),
           }));
         }
       }
@@ -478,7 +485,7 @@ function Settings({
   const handleBenchmarkTextBackend = async () => {
     const model = llmStatus.settings?.model;
     if (!model) {
-      showAlert({ title: "No Text Model Loaded", message: "Load a GGUF text model before benchmarking.", danger: true });
+      showAlert({ title: t("No Text Model Loaded"), message: t("Load a GGUF text model before benchmarking."), danger: true });
       return;
     }
     setBenchmarkBusy(true);
@@ -490,17 +497,20 @@ function Settings({
       });
       const winner = result.winner;
       showAlert({
-        title: winner ? "Benchmark Complete" : "Benchmark Finished",
+        title: winner ? t("Benchmark Complete") : t("Benchmark Finished"),
         message: winner
-          ? `Fastest backend: ${winner.backendMode} at ${Number(winner.predicted_per_second || 0).toFixed(1)} tokens/sec.`
-          : "Benchmark finished, but no backend returned usable timing data.",
+          ? t("Fastest backend: {backend} at {speed} tokens/sec.", {
+              backend: winner.backendMode,
+              speed: Number(winner.predicted_per_second || 0).toFixed(1),
+            })
+          : t("Benchmark finished, but no backend returned usable timing data."),
       });
       const [status, backends, stats] = await Promise.all([getLlmStatus(), getLlmBackends(true), getLlmStats()]);
       setLlmStatus(status);
       setLlmBackends(backends);
       setLlmStats(stats);
     } catch (err) {
-      showAlert({ title: "Benchmark Failed", message: err.message || String(err), danger: true });
+      showAlert({ title: t("Benchmark Failed"), message: err.message || String(err), danger: true });
     } finally {
       setBenchmarkBusy(false);
     }
@@ -520,10 +530,10 @@ function Settings({
     }
 
     const reload = await showConfirm({
-      title: enabled ? "Reload With DeepThink?" : "Reload Without DeepThink?",
-      message: "Changing DeepThink requires reloading the text model before it affects new replies. Reload now, or skip and keep the currently loaded model as-is?",
-      confirmLabel: "Reload",
-      cancelLabel: "Skip",
+      title: enabled ? t("Reload With DeepThink?") : t("Reload Without DeepThink?"),
+      message: t("Changing DeepThink requires reloading the text model before it affects new replies. Reload now, or skip and keep the currently loaded model as-is?"),
+      confirmLabel: t("Reload"),
+      cancelLabel: t("Skip"),
     });
     if (!reload) return;
 
@@ -534,7 +544,7 @@ function Settings({
       await startLlm(status.settings.model, buildTextStartOptions(nextSettings));
     } catch (err) {
       await showAlert({
-        title: "Reload Failed",
+        title: t("Reload Failed"),
         message: err.message || String(err),
         danger: true,
       });
@@ -579,12 +589,12 @@ function Settings({
     if (serverRunning && switchesAccelerator) {
       const leavingNpu = currentBackend === "openvino-npu";
       const confirmed = await showConfirm({
-        title: leavingNpu ? "Unload NPU Model?" : "Unload Model?",
+        title: leavingNpu ? t("Unload NPU Model?") : t("Unload Model?"),
         message: leavingNpu
-          ? "The OpenVINO NPU model must be unloaded before switching to the standard backend."
-          : "The active model must be unloaded before switching to the OpenVINO NPU backend.",
-        confirmLabel: "Unload",
-        cancelLabel: "Cancel",
+          ? t("The OpenVINO NPU model must be unloaded before switching to the standard backend.")
+          : t("The active model must be unloaded before switching to the OpenVINO NPU backend."),
+        confirmLabel: t("Unload"),
+        cancelLabel: t("Cancel"),
         danger: true,
       });
       if (!confirmed) return;
@@ -595,7 +605,7 @@ function Settings({
         setActiveModel(null);
       } catch (err) {
         await showAlert({
-          title: "Unload Failed",
+          title: t("Unload Failed"),
           message: err.message || String(err),
           danger: true,
         });
@@ -636,11 +646,11 @@ function Settings({
         backendId: backend.id,
         progress: 0,
         speed: "",
-        error: err.message || "Download failed",
+        error: err.message || t("Download failed"),
       });
       await showAlert({
-        title: "Backend Download Failed",
-        message: err.message || "Could not start backend download.",
+        title: t("Backend Download Failed"),
+        message: err.message || t("Could not start backend download."),
         danger: true,
       });
     }
@@ -654,14 +664,14 @@ function Settings({
 
     return (
       <>
-        <div className="page-section-label settings-group-label">Size</div>
+        <div className="page-section-label settings-group-label">{t("Size")}</div>
         <ul className="row-list">
           <SettingRow
-            title="Resolution"
-            description={resolutionMode === "sdxl" ? "SDXL base size" : "SD 1.5 base size"}
+            title={t("Resolution")}
+            description={resolutionMode === "sdxl" ? t("SDXL base size") : t("SD 1.5 base size")}
           >
             <Choice
-              label="Resolution"
+              label={t("Resolution")}
               value={resolutionMode}
               options={[
                 { id: "sd15", label: "512px" },
@@ -669,7 +679,7 @@ function Settings({
                   id: "sdxl",
                   label: "1024px",
                   disabled: isSD15OrCustom,
-                  title: isSD15OrCustom ? "The loaded model works at 512px" : undefined,
+                  title: isSD15OrCustom ? t("The loaded model works at 512px") : undefined,
                 },
               ]}
               onSelect={(mode) => {
@@ -683,11 +693,11 @@ function Settings({
             />
           </SettingRow>
           <SettingRow
-            title="Aspect ratio"
-            description={isOpenVinoNpu ? "OpenVINO NPU supports square images only" : undefined}
+            title={t("Aspect ratio")}
+            description={isOpenVinoNpu ? t("OpenVINO NPU supports square images only") : undefined}
             wide
           >
-            <div className="settings-ratio-grid" role="group" aria-label="Aspect ratio">
+            <div className="settings-ratio-grid" role="group" aria-label={t("Aspect ratio")}>
               {ASPECT_RATIOS.map((ratio) => {
                 const rw = isSDXLSize ? ratio.sdxl_width : ratio.width;
                 const rh = isSDXLSize ? ratio.sdxl_height : ratio.height;
@@ -699,7 +709,7 @@ function Settings({
                     type="button"
                     className="settings-ratio-tile"
                     aria-pressed={isActive}
-                    aria-label={`${ratio.label}, ${rw} by ${rh}`}
+                    aria-label={t("{label}, {width} by {height}", { label: t(ratio.label), width: rw, height: rh })}
                     onClick={() => handleAspectRatioChange(ratio.id, isSDXLSize ? "sdxl" : "sd15")}
                     disabled={isOpenVinoNpu && ratio.id !== "1:1"}
                   >
@@ -716,7 +726,7 @@ function Settings({
               })}
             </div>
           </SettingRow>
-          <SettingRow title="Width" description="Pixels, rounded to multiples of 64" htmlFor="settings-image-width">
+          <SettingRow title={t("Width")} description={t("Pixels, rounded to multiples of 64")} htmlFor="settings-image-width">
             <input
               id="settings-image-width"
               type="number"
@@ -728,7 +738,7 @@ function Settings({
               step="64"
             />
           </SettingRow>
-          <SettingRow title="Height" description="Pixels, rounded to multiples of 64" htmlFor="settings-image-height">
+          <SettingRow title={t("Height")} description={t("Pixels, rounded to multiples of 64")} htmlFor="settings-image-height">
             <input
               id="settings-image-height"
               type="number"
@@ -742,21 +752,21 @@ function Settings({
           </SettingRow>
         </ul>
 
-        <div className="page-section-label settings-group-label">Quality</div>
+        <div className="page-section-label settings-group-label">{t("Quality")}</div>
         <ul className="row-list">
           <SettingRow
-            title="Detail steps"
-            description={isOpenVinoNpu ? "LCM OpenVINO: 1–8 fast steps" : "More steps give sharper detail but take longer"}
+            title={t("Detail steps")}
+            description={isOpenVinoNpu ? t("LCM OpenVINO: 1–8 fast steps") : t("More steps give sharper detail but take longer")}
           >
             <Slider
-              label="Detail steps"
+              label={t("Detail steps")}
               value={constraints.steps}
               min={1}
               max={stepsMax}
               onChange={(e) => updateConstraint("steps", parseInt(e.target.value))}
             />
           </SettingRow>
-          <SettingRow title="Seed" description="-1 picks a random seed each time" htmlFor="settings-image-seed">
+          <SettingRow title={t("Seed")} description={t("-1 picks a random seed each time")} htmlFor="settings-image-seed">
             <div className="settings-inline">
               <input
                 id="settings-image-seed"
@@ -767,30 +777,30 @@ function Settings({
                 placeholder="-1"
               />
               <button type="button" className="btn" onClick={() => updateConstraint("seed", -1)}>
-                Random
+                {t("Random")}
               </button>
             </div>
           </SettingRow>
         </ul>
 
-        <div className="page-section-label settings-group-label">Memory</div>
+        <div className="page-section-label settings-group-label">{t("Memory")}</div>
         <ul className="row-list">
-          <SettingRow title="VAE tiling" description="Process the image in tiles to save VRAM">
-            <Switch label="VAE tiling" checked={constraints.vaeTiling} onChange={(v) => updateConstraint("vaeTiling", v)} />
+          <SettingRow title={t("VAE tiling")} description={t("Process the image in tiles to save VRAM")}>
+            <Switch label={t("VAE tiling")} checked={constraints.vaeTiling} onChange={(v) => updateConstraint("vaeTiling", v)} />
           </SettingRow>
-          <SettingRow title="VAE on CPU" description="Run the decoder on the CPU if the GPU runs out of memory">
-            <Switch label="VAE on CPU" checked={constraints.vaeOnCpu} onChange={(v) => updateConstraint("vaeOnCpu", v)} />
+          <SettingRow title={t("VAE on CPU")} description={t("Run the decoder on the CPU if the GPU runs out of memory")}>
+            <Switch label={t("VAE on CPU")} checked={constraints.vaeOnCpu} onChange={(v) => updateConstraint("vaeOnCpu", v)} />
           </SettingRow>
-          <SettingRow title="Flash attention" description="Faster attention with less memory">
-            <Switch label="Flash attention" checked={constraints.useFlashAttn} onChange={(v) => updateConstraint("useFlashAttn", v)} />
+          <SettingRow title={t("Flash attention")} description={t("Faster attention with less memory")}>
+            <Switch label={t("Flash attention")} checked={constraints.useFlashAttn} onChange={(v) => updateConstraint("useFlashAttn", v)} />
           </SettingRow>
         </ul>
 
-        <div className="page-section-label settings-group-label">Acceleration</div>
+        <div className="page-section-label settings-group-label">{t("Acceleration")}</div>
         <ul className="row-list">
-          <SettingRow title="Accelerator" description="Hardware used to generate images" wide>
+          <SettingRow title={t("Accelerator")} description={t("Hardware used to generate images")} wide>
             <Choice
-              label="Accelerator"
+              label={t("Accelerator")}
               value={constraints.backendType}
               options={visibleBackends.map((b) => {
                 const isAvailable = b.available !== false;
@@ -823,7 +833,7 @@ function Settings({
                     title={backendDownload.error || backend.reason}
                   >
                     {isDownloading
-                      ? `${progress}%${backendDownload.speed ? ` · ${backendDownload.speed}` : ""}`
+                      ? `${progress}%${backendDownload.speed ? ` · ${t(backendDownload.speed)}` : ""}`
                       : hasError
                         ? backendDownload.error
                         : backend.reason}
@@ -832,7 +842,7 @@ function Settings({
                     <div
                       className="settings-progress"
                       role="progressbar"
-                      aria-label={`Downloading ${backend.label}`}
+                      aria-label={t("Downloading {name}", { name: backend.label })}
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={progress}
@@ -851,7 +861,7 @@ function Settings({
                     {isDownloading
                       ? <RefreshCw className="progress-spinner" size={14} aria-hidden="true" />
                       : <DownloadCloud size={14} aria-hidden="true" />}
-                    <span>{isDownloading ? "Downloading" : "Download"}</span>
+                    <span>{isDownloading ? t("Downloading") : t("Download")}</span>
                   </button>
                 </div>
               </li>
@@ -872,11 +882,11 @@ function Settings({
       <>
         <HardwareSummary specs={specs} />
 
-        <div className="page-section-label settings-group-label">Model and context</div>
+        <div className="page-section-label settings-group-label">{t("Model and context")}</div>
         <ul className="row-list">
           <SettingRow
-            title="System prompt"
-            description="Sets the assistant's personality and instructions"
+            title={t("System prompt")}
+            description={t("Sets the assistant's personality and instructions")}
             htmlFor="settings-system-prompt"
             wide
           >
@@ -885,13 +895,13 @@ function Settings({
               className="settings-textarea"
               value={pendingTextSettings.systemPrompt || ""}
               onChange={(e) => updateTextSetting("systemPrompt", e.target.value)}
-              placeholder="Enter a system prompt"
+              placeholder={t("Enter a system prompt")}
               rows={3}
             />
           </SettingRow>
-          <SettingRow title="Context size" description="Model memory limit. 0 uses the model default (recommended)">
+          <SettingRow title={t("Context size")} description={t("Model memory limit. 0 uses the model default (recommended)")}>
             <Slider
-              label="Context size"
+              label={t("Context size")}
               value={pendingTextSettings.contextSize || 0}
               min={0}
               max={32768}
@@ -901,11 +911,11 @@ function Settings({
           </SettingRow>
         </ul>
 
-        <div className="page-section-label settings-group-label">Generation</div>
+        <div className="page-section-label settings-group-label">{t("Generation")}</div>
         <ul className="row-list">
-          <SettingRow title="Temperature" description="Lower is focused, higher is more creative. Recommended 0.7">
+          <SettingRow title={t("Temperature")} description={t("Lower is focused, higher is more creative. Recommended 0.7")}>
             <Slider
-              label="Temperature"
+              label={t("Temperature")}
               value={pendingTextSettings.temperature}
               min={0}
               max={2}
@@ -914,25 +924,25 @@ function Settings({
             />
           </SettingRow>
           <SettingRow
-            title="Max response tokens"
+            title={t("Max response tokens")}
             description={tokenMode === "auto"
-              ? "Auto adjusts length to the context window (recommended)"
-              : "Manual uses the token limit below"}
+              ? t("Auto adjusts length to the context window (recommended)")
+              : t("Manual uses the token limit below")}
           >
             <Choice
-              label="Max response tokens"
+              label={t("Max response tokens")}
               value={tokenMode}
               options={[
-                { id: "auto", label: "Auto" },
-                { id: "manual", label: "Manual" },
+                { id: "auto", label: t("Auto") },
+                { id: "manual", label: t("Manual") },
               ]}
               onSelect={(mode) => updateTextSetting("responseTokenMode", mode)}
             />
           </SettingRow>
           {tokenMode === "manual" && (
-            <SettingRow title="Token limit" description="Longest reply the model may write">
+            <SettingRow title={t("Token limit")} description={t("Longest reply the model may write")}>
               <Slider
-                label="Token limit"
+                label={t("Token limit")}
                 value={pendingTextSettings.maxTokens || 1024}
                 min={64}
                 max={4096}
@@ -942,8 +952,8 @@ function Settings({
             </SettingRow>
           )}
           <SettingRow
-            title="Seed"
-            description="-1 is random. A fixed number repeats the same reply"
+            title={t("Seed")}
+            description={t("-1 is random. A fixed number repeats the same reply")}
             htmlFor="settings-text-seed"
           >
             <input
@@ -957,57 +967,57 @@ function Settings({
           </SettingRow>
         </ul>
 
-        <div className="page-section-label settings-group-label">Performance</div>
+        <div className="page-section-label settings-group-label">{t("Performance")}</div>
         <ul className="row-list">
-          <SettingRow title="Profile" description="Presets fill in the hardware settings below">
+          <SettingRow title={t("Profile")} description={t("Presets fill in the hardware settings below")}>
             <Choice
-              label="Performance profile"
+              label={t("Performance profile")}
               value={pendingTextSettings.performanceProfile || "balanced"}
               options={["potato", "balanced", "high", "custom"].map((profile) => ({
                 id: profile,
-                label: profile.charAt(0).toUpperCase() + profile.slice(1),
+                label: t(PROFILE_LABELS[profile]),
               }))}
               onSelect={(profile) => updateTextSetting("performanceProfile", profile)}
             />
           </SettingRow>
           {llmBackends.available?.length > 1 && (
-            <SettingRow title="Text backend">
+            <SettingRow title={t("Text backend")}>
               <Choice
-                label="Text backend"
+                label={t("Text backend")}
                 value={pendingTextSettings.preferredBackend || "auto"}
                 options={llmBackends.available.map((backend) => ({
                   id: backend.key,
-                  label: backend.key === "cpu" ? "CPU only" : backend.key.toUpperCase(),
+                  label: backend.key === "cpu" ? t("CPU only") : backend.key.toUpperCase(),
                 }))}
                 onSelect={(key) => updateTextSetting("preferredBackend", key)}
               />
             </SettingRow>
           )}
-          <SettingRow title="CPU threads">
+          <SettingRow title={t("CPU threads")}>
             <Slider
-              label="CPU threads"
+              label={t("CPU threads")}
               value={pendingTextSettings.threads || 4}
               min={1}
               max={maxThreads}
               onChange={(e) => updateTextSetting("threads", parseInt(e.target.value))}
             />
           </SettingRow>
-          <SettingRow title="GPU layers" description="50 puts all layers on the GPU">
+          <SettingRow title={t("GPU layers")} description={t("50 puts all layers on the GPU")}>
             <Slider
-              label="GPU layers"
+              label={t("GPU layers")}
               value={gpuLayersValue}
               min={0}
               max={50}
-              display={pendingTextSettings.gpuLayers === -1 ? "All" : pendingTextSettings.gpuLayers}
+              display={pendingTextSettings.gpuLayers === -1 ? t("All") : pendingTextSettings.gpuLayers}
               onChange={(e) => {
                 const val = parseInt(e.target.value);
                 updateTextSetting("gpuLayers", val >= 50 ? -1 : val);
               }}
             />
           </SettingRow>
-          <SettingRow title="Batch size">
+          <SettingRow title={t("Batch size")}>
             <Slider
-              label="Batch size"
+              label={t("Batch size")}
               value={pendingTextSettings.batchSize || 512}
               min={64}
               max={2048}
@@ -1015,9 +1025,9 @@ function Settings({
               onChange={(e) => updateTextSetting("batchSize", parseInt(e.target.value))}
             />
           </SettingRow>
-          <SettingRow title="KV cache" description="Lower precision uses less memory">
+          <SettingRow title={t("KV cache")} description={t("Lower precision uses less memory")}>
             <Choice
-              label="KV cache"
+              label={t("KV cache")}
               value={pendingTextSettings.cacheTypeK || "q8_0"}
               options={["q4_0", "q8_0", "f16"].map((type) => ({ id: type, label: type.toUpperCase() }))}
               onSelect={(type) => {
@@ -1031,15 +1041,15 @@ function Settings({
         {hasPendingChanges && (
           <div className="settings-savebar" role="status">
             <div className="settings-savebar-text">
-              <div className="settings-savebar-title">Unsaved text settings</div>
+              <div className="settings-savebar-title">{t("Unsaved text settings")}</div>
               <div className="settings-savebar-meta">
                 {llmStatus.ready
-                  ? "Saving unloads the running text model to apply the changes."
-                  : "Changes apply the next time a model loads."}
+                  ? t("Saving unloads the running text model to apply the changes.")
+                  : t("Changes apply the next time a model loads.")}
               </div>
             </div>
             <button type="button" className="btn btn-primary" onClick={handleSaveTextSettings}>
-              Save and apply
+              {t("Save and apply")}
             </button>
           </div>
         )}
@@ -1065,11 +1075,11 @@ function Settings({
 
     return (
       <>
-        <div className="page-section-label settings-group-label">Transcription</div>
+        <div className="page-section-label settings-group-label">{t("Transcription")}</div>
         <ul className="row-list">
           <SettingRow
-            title="Default backend"
-            description="Auto uses a GPU whisper.cpp build when installed, then falls back to CPU"
+            title={t("Default backend")}
+            description={t("Auto uses a GPU whisper.cpp build when installed, then falls back to CPU")}
             htmlFor="settings-speech-backend"
           >
             <Select
@@ -1077,15 +1087,15 @@ function Settings({
               value={speechSettings.backendPreference || "auto"}
               onChange={(e) => updateSpeechSetting("backendPreference", e.target.value)}
             >
-              <option value="auto">Auto (GPU if installed)</option>
+              <option value="auto">{t("Auto (GPU if installed)")}</option>
               <option value="vulkan">Vulkan GPU</option>
               <option value="metal">Metal GPU</option>
               <option value="cpu">CPU</option>
             </Select>
           </SettingRow>
           <SettingRow
-            title="Default language"
-            description="Language of the audio. Auto detect is recommended"
+            title={t("Default language")}
+            description={t("Language of the audio. Auto detect is recommended")}
             htmlFor="settings-speech-language"
           >
             <Select
@@ -1095,14 +1105,14 @@ function Settings({
             >
               {SPEECH_LANGUAGES.map((item) => (
                 <option key={item.value} value={item.value}>
-                  {item.label}
+                  {t(item.label)}
                 </option>
               ))}
             </Select>
           </SettingRow>
-          <SettingRow title="CPU threads" description="Threads used for transcription. Recommended 4">
+          <SettingRow title={t("CPU threads")} description={t("Threads used for transcription. Recommended 4")}>
             <Slider
-              label="CPU threads"
+              label={t("CPU threads")}
               value={speechSettings.threads || 4}
               min={1}
               max={specs?.cpu_cores_logical || 16}
@@ -1111,11 +1121,11 @@ function Settings({
           </SettingRow>
         </ul>
 
-        <div className="page-section-label settings-group-label">Translation</div>
+        <div className="page-section-label settings-group-label">{t("Translation")}</div>
         <ul className="row-list">
-          <SettingRow title="Translate to English" description="Translate other languages to English while transcribing">
+          <SettingRow title={t("Translate to English")} description={t("Translate other languages to English while transcribing")}>
             <Switch
-              label="Translate to English"
+              label={t("Translate to English")}
               checked={speechSettings.translate === true}
               onChange={(val) => updateSpeechSetting("translate", val)}
             />
@@ -1140,11 +1150,11 @@ function Settings({
 
     return (
       <>
-        <div className="page-section-label settings-group-label">Text to speech</div>
+        <div className="page-section-label settings-group-label">{t("Text to speech")}</div>
         <ul className="row-list">
           <SettingRow
-            title="Default voice"
-            description="Kokoro voice used for generated audio"
+            title={t("Default voice")}
+            description={t("Kokoro voice used for generated audio")}
             htmlFor="settings-tts-voice"
           >
             <Select
@@ -1154,14 +1164,14 @@ function Settings({
             >
               {TTS_VOICES.map((item) => (
                 <option key={item.value} value={item.value}>
-                  {item.label}
+                  {t(item.label)}
                 </option>
               ))}
             </Select>
           </SettingRow>
-          <SettingRow title="Speed" description="1.00x is natural speed">
+          <SettingRow title={t("Speed")} description={t("1.00x is natural speed")}>
             <Slider
-              label="Speed"
+              label={t("Speed")}
               value={ttsSettings?.speed || 1}
               min={0.5}
               max={2}
@@ -1178,18 +1188,40 @@ function Settings({
   // ─── Appearance Settings ───
   const renderAppearanceSettings = () => (
     <>
-      <div className="page-section-label settings-group-label">Theme</div>
-      <div className="settings-theme-grid" role="group" aria-label="Theme">
-        {THEMES.map((t) => {
-          const isActive = theme === t.id;
+      <div className="page-section-label settings-group-label">{t("Language")}</div>
+      <ul className="row-list">
+        <SettingRow
+          title={t("Interface language")}
+          description={t("Switch the whole app between English and Arabic.")}
+        >
+          <div className="language-switch" role="group" aria-label={t("Interface language")}>
+            {LANGUAGES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                lang={item.id}
+                aria-pressed={lang === item.id}
+                onClick={() => setLang(item.id)}
+              >
+                {item.nativeLabel}
+              </button>
+            ))}
+          </div>
+        </SettingRow>
+      </ul>
+
+      <div className="page-section-label settings-group-label">{t("Theme")}</div>
+      <div className="settings-theme-grid" role="group" aria-label={t("Theme")}>
+        {THEMES.map((item) => {
+          const isActive = theme === item.id;
           return (
             <button
               key={t.id}
               type="button"
-              onClick={() => setTheme(t.id)}
-              className={`settings-theme-card ${t.type === "dark" ? "is-dark" : "is-light"}`}
+              onClick={() => setTheme(item.id)}
+              className={`settings-theme-card ${item.type === "dark" ? "is-dark" : "is-light"}`}
               aria-pressed={isActive}
-              style={{ "--theme-bg": t.bg, "--theme-primary": t.primary, "--theme-secondary": t.secondary }}
+              style={{ "--theme-bg": item.bg, "--theme-primary": item.primary, "--theme-secondary": item.secondary }}
             >
               <span className="settings-theme-preview" aria-hidden="true">
                 <span className="settings-theme-swatch swatch-primary" />
@@ -1200,18 +1232,18 @@ function Settings({
                   </span>
                 )}
               </span>
-              <span className="settings-theme-name">{t.name}</span>
-              <span className="settings-theme-type">{t.type === "dark" ? "Dark" : "Light"}</span>
+              <span className="settings-theme-name">{t(item.name)}</span>
+              <span className="settings-theme-type">{item.type === "dark" ? t("Dark") : t("Light")}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="page-section-label settings-group-label">Text</div>
+      <div className="page-section-label settings-group-label">{t("Text")}</div>
       <ul className="row-list">
-        <SettingRow title="Text size" description="Size of text across the app, including chat replies. Default is 16px">
+        <SettingRow title={t("Text size")} description={t("Size of text across the app, including chat replies. Default is 16px")}>
           <Slider
-            label="Text size"
+            label={t("Text size")}
             value={fontSize || 16}
             min={12}
             max={24}
@@ -1239,13 +1271,13 @@ function Settings({
       <div className="page-scroll">
         <div className="page-column settings-column">
           <header className="page-header">
-            <h1 className="page-title">Settings</h1>
+            <h1 className="page-title">{t("Settings")}</h1>
           </header>
 
           <div
             className="segmented settings-tabs"
             role="tablist"
-            aria-label="Settings sections"
+            aria-label={t("Settings sections")}
             onKeyDown={handleTabKeyDown}
           >
             {SECTIONS.map((section) => {
@@ -1263,7 +1295,7 @@ function Settings({
                   className="segmented-item"
                   onClick={() => selectSection(section.id)}
                 >
-                  {section.label}
+                  {t(section.label)}
                 </button>
               );
             })}
