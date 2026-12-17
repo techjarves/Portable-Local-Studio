@@ -127,7 +127,7 @@ struct CreateView: View {
                         .fill(generator.loadedModel == nil ? Color.secondary.opacity(0.5) : Color.green)
                         .frame(width: 8, height: 8)
                     if let model = generator.loadedModel {
-                        Text(verbatim: model.name).lineLimit(1)
+                        Text(verbatim: model.name).lineLimit(1).truncationMode(.middle)
                     } else {
                         Text("Choose a model")
                     }
@@ -138,7 +138,8 @@ struct CreateView: View {
                 .background(.quaternary, in: Capsule())
             }
             .menuStyle(.borderlessButton)
-            .fixedSize()
+            // Shrink (and truncate the name) instead of forcing the page wider than the screen
+            .fixedSize(horizontal: false, vertical: true)
             .disabled(generator.isBusy || isImportingBusy)
 
             if isImportingBusy {
