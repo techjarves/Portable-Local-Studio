@@ -40,8 +40,10 @@ import {
   moveModelFile,
   pickModelFile,
   getTtsStatus,
-  isLocalServerMode
+  isLocalServerMode,
+  listImageComponents
 } from "../services/api";
+import { QWEN_SPEED_LORA } from "../utils/qwenImage.js";
 
 const kindLabel = (kind) => ({ image: "Image", text: "Text", speech: "Speech", tts: "Voice" }[kind] || "Other");
 
@@ -116,6 +118,28 @@ const MODEL_FILTERS = [
 ];
 
 const MODEL_LIBRARY = [
+  {
+    group: "Qwen Image 2.1 — create and edit",
+    items: [
+      {
+        name: "Qwen Image 2.1 Uncensored (Omni v0.2)",
+        filename: "qwen-image-2.1-omni-v0.2-Q4_K_M.gguf",
+        format: "GGUF",
+        approxSize: "11.6 GB",
+        resolution: "1024x1024",
+        notes: "Creates images and edits photos. On a Mac it needs macOS 26+. Non-commercial use only.",
+        url: "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/omni_v0.2/qwen-image-2.1-omni-v0.2-Q4_K_M.gguf",
+        pageUrl: "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
+        components: [
+          { filename: "qwen_image_2.1_vae_bf16.safetensors", url: "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors" },
+          { filename: QWEN_SPEED_LORA, url: `https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/omni_v0.2/${QWEN_SPEED_LORA}` },
+          { filename: "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf", url: "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf" },
+          { filename: "Qwen3VL-8B-Instruct-Q4_K_M.gguf", url: "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3VL-8B-Instruct-Q4_K_M.gguf" },
+        ],
+        recommendedTiers: ["Mid", "High"],
+      },
+    ],
+  },
   {
     group: "SDXL — best quality",
     items: [
@@ -608,11 +632,15 @@ function ModelManager({
   
   const getLocalModelInfo = (modelId) => localModels.map(normalizeModel).find((model) => model.filename === modelId);
 
+  // Files of multi-file image models that are already in app/models/components
+  const [componentNames, setComponentNames] = useState([]);
+
   const fetchModels = useCallback(async () => {
     setIsLoadingModels(true);
     try {
       if (activeModelType === "image") {
-        const list = await listLocalModels();
+        const [list, components] = await Promise.all([listLocalModels(), listImageComponents()]);
+        setComponentNames(components);
         setLocalModels(list.map(normalizeModel).filter((model) => model.filename));
       } else if (activeModelType === "text") {
         const list = await listLlmModels();
@@ -726,7 +754,7 @@ function ModelManager({
       pendingCompanionDownloadRef.current = companion;
       let res;
       if (activeModelType === "image") {
-        res = await downloadModel(url, expectedFilename);
+        res = await downloadModel(url, expectedFilename, { component: options.component === true });
       } else if (activeModelType === "text") {
         res = await downloadLlmModel(url, expectedFilename, companion);
       } else if (activeModelType === "speech") {
@@ -777,8 +805,8 @@ function ModelManager({
                 downloadByUrl(
                   companion.url,
                   companion.filename,
-                  null,
-                  { skipExistingConfirm: true }
+                  companion.next || null,
+                  { skipExistingConfirm: true, component: companion.component === true }
                 );
               }, 500);
             }
@@ -847,6 +875,25 @@ function ModelManager({
       } catch (err) {
         showAlert({ title: "Download Failed", message: err.message, danger: true });
       }
+      return;
+    }
+
+    if (model.components) {
+      // Companions first, the model itself last, so it only appears once it can be loaded
+      const files = [
+        ...model.components.filter((item) => !componentNames.includes(item.filename)).map((item) => ({ ...item, component: true })),
+        ...(modelNames.includes(model.filename) ? [] : [{ url: model.url, filename: model.filename, component: false }]),
+      ];
+      if (!files.length) return;
+      const confirmed = await showConfirm({
+        title: "Download Model?",
+        message: `Download "${model.name}" (~${model.approxSize} in total)? ${files.length} file${files.length === 1 ? "" : "s"} left to download. This model's license allows non-commercial use only.`,
+        confirmLabel: "Download",
+      });
+      if (!confirmed) return;
+      const [first, ...rest] = files;
+      const queue = rest.reduceRight((next, file) => ({ ...file, next }), null);
+      await downloadByUrl(first.url, first.filename, queue, { skipExistingConfirm: true, component: first.component });
       return;
     }
 
@@ -1552,6 +1599,7 @@ function ModelManager({
   const isLibraryItemDownloading = (model) => (
     downloadingModelId === model.filename ||
     downloadingModelId === model.projectorFilename ||
+    Boolean(downloadingModelId && model.components?.some((item) => item.filename === downloadingModelId)) ||
     downloadingModelId === `${model.filename}.zip` ||
     (model.backendType === "openvino-npu" && downloadingModelId === model.name)
   );
@@ -2104,7 +2152,8 @@ function ModelManager({
                   const hasMainModel = modelNames.includes(model.filename);
                   const hasProjector = !model.projectorFilename || allModelNames.includes(model.projectorFilename);
                   const needsProjector = Boolean(hasMainModel && model.projectorFilename && !hasProjector);
-                  const installed = hasMainModel && hasProjector;
+                  const hasComponents = !model.components || model.components.every((item) => componentNames.includes(item.filename));
+                  const installed = hasMainModel && hasProjector && hasComponents;
                   const downloading = isLibraryItemDownloading(model);
                   const isRecommended = typeof model.recommendedFit === "boolean"
                     ? model.recommendedFit

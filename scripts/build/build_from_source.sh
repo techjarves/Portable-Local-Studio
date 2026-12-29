@@ -19,7 +19,7 @@ BUILD_DIR="$APP_DIR/tools/build-sd"
 JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 
 # Pinned release tag
-PINNED_TAG="master-685-19bdfe2"
+PINNED_TAG="master-1352-400a530"
 
 echo "=== Uncensored AI Studio - Build from Source ==="
 echo "Target directories:"
@@ -89,7 +89,9 @@ fi
 # Find and copy libstable-diffusion.so (might be in bin/ or in build root)
 SO_PATH=$(find . -name "libstable-diffusion.so" | head -n 1)
 if [ -n "$SO_PATH" ]; then
-    cp "$SO_PATH" "$BACKEND_DIR/cpu/"
+    find . -type f \( -name "*.so" -o -name "*.so.*" \) -exec cp {} "$BACKEND_DIR/cpu/" \;
+    find . -type l -name "*.so.[0-9]" -exec cp -L {} "$BACKEND_DIR/cpu/" \;
+    echo "source-$PINNED_TAG" > "$BACKEND_DIR/cpu/.backend-version"
     echo "Copied libstable-diffusion.so to CPU directory."
     chmod +x "$BACKEND_DIR/cpu/sd-cpu" "$BACKEND_DIR/cpu/sd-server-cpu" 2>/dev/null || true
     if [ -f "$BACKEND_DIR/cpu/sd-cli-cpu" ]; then
@@ -123,7 +125,9 @@ if rm -rf build-vulkan && mkdir build-vulkan && cd build-vulkan && \
     fi
     SO_PATH_VK=$(find . -name "libstable-diffusion.so" | head -n 1)
     if [ -n "$SO_PATH_VK" ]; then
-        cp "$SO_PATH_VK" "$BACKEND_DIR/vulkan/"
+        find . -type f \( -name "*.so" -o -name "*.so.*" \) -exec cp {} "$BACKEND_DIR/vulkan/" \;
+        find . -type l -name "*.so.[0-9]" -exec cp -L {} "$BACKEND_DIR/vulkan/" \;
+    echo "source-$PINNED_TAG" > "$BACKEND_DIR/vulkan/.backend-version"
         echo "Copied libstable-diffusion.so to Vulkan directory."
     else
         echo "WARNING: libstable-diffusion.so not found for Vulkan build!"
@@ -158,7 +162,9 @@ elif [ -f bin/sd-cli ]; then
 fi
 SO_PATH_CUDA=$(find . -name "libstable-diffusion.so" | head -n 1)
 if [ -n "$SO_PATH_CUDA" ]; then
-    cp "$SO_PATH_CUDA" "$BACKEND_DIR/cuda/"
+    find . -type f \( -name "*.so" -o -name "*.so.*" \) -exec cp {} "$BACKEND_DIR/cuda/" \;
+    find . -type l -name "*.so.[0-9]" -exec cp -L {} "$BACKEND_DIR/cuda/" \;
+    echo "source-$PINNED_TAG" > "$BACKEND_DIR/cuda/.backend-version"
     echo "Copied libstable-diffusion.so to CUDA directory."
     chmod +x "$BACKEND_DIR/cuda/sd-cuda" "$BACKEND_DIR/cuda/sd-server-cuda" 2>/dev/null || true
     if [ -f "$BACKEND_DIR/cuda/sd-cli-cuda" ]; then

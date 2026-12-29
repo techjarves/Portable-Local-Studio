@@ -223,6 +223,9 @@ fi
 # than the release setup-llama.sh installs (backend fixes, new model support).
 bash "$SCRIPT_DIR/scripts/setup/update-llama.sh"
 
+# Same for the image engine: newer models such as Qwen Image 2.1 need the pinned release.
+bash "$SCRIPT_DIR/scripts/setup/update-image.sh"
+
 # ── Launch ─────────────────────────────────────────────────────────────────
 clear 2>/dev/null || true
 echo ""

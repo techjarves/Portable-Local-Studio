@@ -174,7 +174,7 @@ test("Linux setup detects required libraries and rejects mixed ROCm Vulkan files
   assert.match(setup, /libgomp\.so\.1/);
   assert.match(setup, /libvulkan\.so\.1/);
   assert.match(setup, /hipblas\|rocblas\|amdhip/);
-  assert.match(setup, /rm -f "\$VULKAN_BACKEND_DIR"\/sd-vulkan/);
+  assert.match(setup, /rm -rf "\$dir"\n  mv "\$staging" "\$dir"/);
 });
 
 test("Windows launcher remains ASCII-safe for cmd.exe", () => {
@@ -188,7 +188,7 @@ test("Windows Vulkan setup repairs issue 10 runtime and RX 580 backend failures"
 
   assert.match(setup, /https:\/\/aka\.ms\/vc14\/vc_redist\.x64\.exe/);
   assert.match(setup, /VCOMP140\.dll/);
-  assert.match(setup, /master-685-19bdfe2\/sd-master-19bdfe2-bin-win-vulkan-x64\.zip/);
+  assert.match(setup, /sd-master-400a530-bin-win-vulkan-x64\.zip/);
   assert.match(setup, /\.backend-version/);
 
   assert.match(server, /backendName === "vulkan"[\s\S]*?getPreferredVulkanBackendName\(\)/);
@@ -200,9 +200,9 @@ test("Windows setup repairs issue 44 illegal instructions and RTX 50 CUDA runtim
   const setup = read("scripts/setup/setup.ps1");
   const server = read("scripts/server/serve.cjs");
 
-  assert.match(setup, /master-782-b290693\/sd-master-b290693-bin-win-cuda12-x64\.zip/);
-  assert.match(setup, /master-782-b290693\/cudart-sd-bin-win-cu12-x64\.zip/);
-  assert.match(setup, /master-782-b290693\/sd-master-b290693-bin-win-cpu-x64\.zip/);
+  assert.match(setup, /sd-master-400a530-bin-win-cuda12-x64\.zip/);
+  assert.match(setup, /cudart-sd-bin-win-cu12-x64\.zip/);
+  assert.match(setup, /sd-master-400a530-bin-win-cpu-x64\.zip/);
   assert.doesNotMatch(setup, /cudart-llama-bin-win-cuda-12\.4-x64/);
 
   assert.match(server, /3221225501/);
@@ -272,7 +272,7 @@ test("issue 90: llama.cpp backend updates on release bumps and mllama fails with
 
 test("issue 84: in-app CUDA image backend download also installs the CUDA runtime", () => {
   const server = read("scripts/server/serve.cjs");
-  assert.match(server, /runtimeUrl: "https:\/\/github\.com\/leejet\/stable-diffusion\.cpp\/releases\/download\/master-782-b290693\/cudart-sd-bin-win-cu12-x64\.zip"/);
+  assert.match(server, /runtimeUrl: `\$\{IMAGE_ENGINE_URL\}\/cudart-sd-bin-win-cu12-x64\.zip`/);
   assert.match(server, /startImageBackendDownload\(backend\.id, 0, "", "runtime"\)/);
 });
 
@@ -332,4 +332,31 @@ test("launchers update a stale llama.cpp backend so existing installs get backen
   // The release the updater compares against must be the one setup-llama actually installs.
   assert.match(read("scripts/setup/setup-llama.sh"), /^RELEASE="\$\{LLAMA_RELEASE:-b\d+\}"$/m);
   assert.match(read("scripts/setup/setup-llama.ps1"), /param\(\[string\]\$Release = "b\d+"\)/);
+});
+
+test("every install path uses the same image engine release", () => {
+  const release = read("scripts/setup/setup.sh").match(/^SD_RELEASE="([^"]+)"$/m)[1];
+  const hash = release.split("-").pop();
+  const windowsSetup = read("scripts/setup/setup.ps1");
+  assert.match(windowsSetup, new RegExp(`^\\$imageEngineRelease = "${release}"`, "m"));
+  for (const file of ["scripts/setup/setup.ps1", "scripts/server/serve.cjs"]) {
+    const source = read(file);
+    const urls = source.match(/stable-diffusion\.cpp\/releases\/download\/[\w.-]+/g);
+    assert.ok(urls.length > 0 && urls.every((url) => url.endsWith(release)), file);
+    const archives = source.match(/sd-master-[0-9a-f]+-bin-win-/g);
+    assert.ok(archives.length >= 3 && archives.every((name) => name.includes(hash)), file);
+  }
+  assert.match(read("scripts/server/serve.cjs"), new RegExp(`IMAGE_ENGINE_RELEASE = "${release}"`));
+  assert.match(read("scripts/build/build_from_source.sh"), new RegExp(`PINNED_TAG="${release}"`));
+});
+
+test("Windows and Linux launchers update an outdated image engine", () => {
+  assert.match(read("linux.sh"), /scripts\/setup\/update-image\.sh/);
+  assert.match(read("windows.bat"), /scripts\\setup\\update-image\.ps1/);
+  assert.match(read("scripts/setup/update-image.sh"), /--image-engine-only/);
+  assert.match(read("scripts/setup/update-image.ps1"), /-ImageEngineOnly/);
+});
+
+test("Linux setup copies versioned engine libraries", () => {
+  assert.match(read("scripts/setup/setup.sh"), /-name "\*\.so\.\[0-9\]"/);
 });

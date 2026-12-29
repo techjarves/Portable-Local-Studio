@@ -91,6 +91,8 @@ goto :launch
 :launch
 :: Keep the llama.cpp backend on the pinned release (existing installs never re-run setup).
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup\update-llama.ps1"
+:: Same for the image engine: newer models such as Qwen Image 2.1 need the pinned release.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup\update-image.ps1"
 echo.
 echo  ============================================================
 echo   UNCENSORED AI STUDIO      ^|  Launching...

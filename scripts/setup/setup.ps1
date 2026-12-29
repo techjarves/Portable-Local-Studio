@@ -1,5 +1,7 @@
 # Uncensored AI Studio - Setup Script
 # scripts/setup/ lives under root, app/ is a root sibling of scripts/
+# -ImageEngineOnly is used by update-image.ps1: it updates installed image engines and nothing else.
+param([switch]$ImageEngineOnly)
 
 $scriptDir   = Split-Path -Parent $MyInvocation.MyCommand.Path
 $rootDir     = Split-Path -Parent (Split-Path -Parent $scriptDir)
@@ -242,6 +244,109 @@ function Ensure-VisualCppRuntime {
     Print-OK "Microsoft Visual C++ runtime installed successfully."
 }
 
+# ── stable-diffusion.cpp image engines ────────────────────────────────────────
+# update-image.ps1 reads the next line, so keep its format.
+$imageEngineRelease = "master-1352-400a530"
+$imageEngineBaseUrl = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530"
+$imageEngines = @{
+    cpu    = @{ Exe = "sd-cpu.exe";    Version = $imageEngineRelease;                 Url = "$imageEngineBaseUrl/sd-master-400a530-bin-win-cpu-x64.zip";    Label = "CPU Backend (Windows x64, runtime dispatch)" }
+    vulkan = @{ Exe = "sd-vulkan.exe"; Version = $imageEngineRelease;                 Url = "$imageEngineBaseUrl/sd-master-400a530-bin-win-vulkan-x64.zip"; Label = "Vulkan Backend (Windows x64)" }
+    cuda   = @{ Exe = "sd-cuda.exe";   Version = "$imageEngineRelease-cuda12.8.1";    Url = "$imageEngineBaseUrl/sd-master-400a530-bin-win-cuda12-x64.zip"; Label = "CUDA 12.8 Backend (Windows x64)" }
+}
+$cudaRuntimeUrl  = "$imageEngineBaseUrl/cudart-sd-bin-win-cu12-x64.zip"
+$cudaRuntimeDlls = @("cublas64_12.dll", "cublasLt64_12.dll", "cudart64_12.dll")
+
+function Test-ImageEngineFiles {
+    param([string]$Dir, [string]$ExeName)
+    return (Test-Path (Join-Path $Dir $ExeName)) -and (Test-Path (Join-Path $Dir "stable-diffusion.dll"))
+}
+
+# Install or update one image engine. The new files are prepared in a separate folder and only
+# replace the installed engine when complete, so a failed download never breaks a working setup.
+function Install-ImageEngine {
+    param([string]$Id)
+    $engine      = $imageEngines[$Id]
+    $winDir      = Join-Path $appDir "backend\win"
+    $dest        = Join-Path $winDir $Id
+    $staging     = Join-Path $winDir "$Id-new"
+    $previous    = Join-Path $winDir "$Id-old"
+    $versionFile = Join-Path $dest ".backend-version"
+    $installed   = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "" }
+
+    if ((Test-ImageEngineFiles $dest $engine.Exe) -and ($installed -eq $engine.Version)) {
+        Print-OK "$($engine.Label) already ready."
+        return $true
+    }
+
+    $zipPath = Join-Path $toolsDir "sd-$Id.zip"
+    $tempDir = Join-Path $toolsDir "sd-$Id-temp"
+    try {
+        New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+        foreach ($dir in @($staging, $tempDir)) {
+            if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+        }
+        New-Item -ItemType Directory -Force -Path $staging | Out-Null
+
+        if (-not (Invoke-RichDownload -Url $engine.Url -Dest $zipPath -Label "stable-diffusion.cpp $($engine.Label)")) { return $false }
+        Expand-WithProgress -ZipPath $zipPath -Destination $tempDir -Label $engine.Label
+
+        $serverExe = Get-ChildItem $tempDir -Filter "sd-server.exe" -Recurse | Select-Object -First 1
+        if (-not $serverExe) { throw "sd-server.exe was not found in the downloaded archive." }
+        Copy-Item $serverExe.FullName (Join-Path $staging $engine.Exe) -Force
+        Get-ChildItem $tempDir -Recurse -File |
+            Where-Object { ($_.Extension -eq ".dll") -or (($_.Extension -eq ".exe") -and ($_.Name -ne "sd-server.exe")) } |
+            ForEach-Object { Copy-Item $_.FullName $staging -Force }
+        if (-not (Test-ImageEngineFiles $staging $engine.Exe)) { throw "The downloaded archive is incomplete." }
+
+        if ($Id -eq "cuda") {
+            # The CUDA 12.8 runtime did not change, so reuse the installed copy (about 560 MB)
+            foreach ($dll in $cudaRuntimeDlls) {
+                $existing = Join-Path $dest $dll
+                if ((Test-Path $existing) -and -not (Test-Path (Join-Path $staging $dll))) { Copy-Item $existing $staging -Force }
+            }
+            $missing = @($cudaRuntimeDlls | Where-Object { -not (Test-Path (Join-Path $staging $_)) })
+            if ($missing.Count -gt 0) {
+                Print-Info "Downloading the matching portable CUDA 12.8 runtime..."
+                $runtimeZip = Join-Path $toolsDir "cuda-dlls.zip"
+                if (-not (Invoke-RichDownload -Url $cudaRuntimeUrl -Dest $runtimeZip -Label "CUDA 12.8 Runtime DLLs (stable-diffusion.cpp)")) { return $false }
+                Expand-WithProgress -ZipPath $runtimeZip -Destination $staging -Label "CUDA Runtime DLLs"
+                Remove-Item $runtimeZip -Force
+            }
+        }
+        Set-Content -Path (Join-Path $staging ".backend-version") -Value $engine.Version -Encoding ASCII
+
+        # Renaming fails as a whole while the engine is running, which leaves it untouched
+        if (Test-Path $previous) { Remove-Item $previous -Recurse -Force }
+        if (Test-Path $dest) { Rename-Item $dest "$Id-old" -ErrorAction Stop }
+        try {
+            Rename-Item $staging $Id -ErrorAction Stop
+        } catch {
+            if (Test-Path $previous) { Rename-Item $previous $Id }
+            throw
+        }
+        if (Test-Path $previous) { Remove-Item $previous -Recurse -Force -ErrorAction SilentlyContinue }
+        Print-OK "$($engine.Label) installed successfully!"
+        return $true
+    } catch {
+        Print-Warn "Could not install $($engine.Label): $($_.Exception.Message)"
+        return $false
+    } finally {
+        foreach ($path in @($zipPath, $tempDir, $staging)) {
+            if (Test-Path $path) { Remove-Item $path -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+}
+
+if ($ImageEngineOnly) {
+    $updateFailed = $false
+    foreach ($id in @("cpu", "vulkan", "cuda")) {
+        if (Test-Path (Join-Path $appDir "backend\win\$id\$($imageEngines[$id].Exe)")) {
+            if (-not (Install-ImageEngine $id)) { $updateFailed = $true }
+        }
+    }
+    if ($updateFailed) { exit 1 } else { exit 0 }
+}
+
 # ══════════════════════════════════════════════════════════════════════════════
 Print-Header
 
@@ -337,264 +442,12 @@ if (-not $hasNvidia) {
     } catch {}
 }
 
-Print-Step 2 $steps "Setting up stable-diffusion.cpp CPU backend (app/backend/win/cpu/)"
-$cpuBackendDest = Join-Path $appDir "backend\win\cpu"
-$cpuBackendExe  = Join-Path $cpuBackendDest "sd-cpu.exe"
-$cpuBackendDll  = Join-Path $cpuBackendDest "stable-diffusion.dll"
-$cpuBackendVersionFile = Join-Path $cpuBackendDest ".backend-version"
-$expectedCpuBackendVersion = "master-782-b290693"
-$installedCpuBackendVersion = if (Test-Path $cpuBackendVersionFile) { (Get-Content $cpuBackendVersionFile -Raw).Trim() } else { "" }
-
-if ((Test-Path $cpuBackendExe) -and (Test-Path $cpuBackendDll) -and ($installedCpuBackendVersion -eq $expectedCpuBackendVersion)) {
-    Print-OK "CPU backend binaries already ready."
-} else {
-    $cpuBackendZip = Join-Path $toolsDir "sd-cpu.zip"
-    New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-    if (Test-Path $cpuBackendDest) { Remove-Item $cpuBackendDest -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $cpuBackendDest | Out-Null
-
-    $ok = Invoke-RichDownload `
-        -Url  "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-782-b290693/sd-master-b290693-bin-win-cpu-x64.zip" `
-        -Dest $cpuBackendZip `
-        -Label "stable-diffusion.cpp CPU Backend (Windows x64, runtime dispatch)"
-
-    if (-not $ok) { Print-Fail "Cannot download CPU backend binaries."; Read-Host; exit 1 }
-
-    $tempExt = Join-Path $toolsDir "sd-cpu-temp"
-    Expand-WithProgress -ZipPath $cpuBackendZip -Destination $tempExt -Label "CPU Backend"
-    Remove-Item $cpuBackendZip -Force
-
-    if (Test-Path $tempExt) {
-        $extractedExe = Join-Path $tempExt "bin\sd-server.exe"
-        if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "sd-server.exe" }
-        if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "bin\sd.exe" }
-        if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "sd.exe" }
-
-        $extractedDll = Join-Path $tempExt "bin\stable-diffusion.dll"
-        if (-not (Test-Path $extractedDll)) { $extractedDll = Join-Path $tempExt "stable-diffusion.dll" }
-
-        if (Test-Path $extractedExe) { Copy-Item $extractedExe $cpuBackendExe -Force }
-        if (Test-Path $extractedDll) { Copy-Item $extractedDll $cpuBackendDll -Force }
-
-        Get-ChildItem $tempExt -Filter "*.dll" -Recurse | ForEach-Object { Copy-Item $_.FullName $cpuBackendDest -Force }
-        Get-ChildItem $tempExt -Filter "*.exe" -Recurse | ForEach-Object {
-            if ($_.FullName -ne $extractedExe) { Copy-Item $_.FullName $cpuBackendDest -Force }
-        }
-        Remove-Item $tempExt -Recurse -Force
-    }
-
-    if ((Test-Path $cpuBackendExe) -and (Test-Path $cpuBackendDll)) {
-        Set-Content -Path $cpuBackendVersionFile -Value $expectedCpuBackendVersion -Encoding ASCII
-        Print-OK "CPU backend binaries installed successfully!"
-    } else {
-        Print-Fail "Failed to copy backend binaries to app/backend/win/cpu/."
-        Read-Host; exit 1
-    }
+Print-Step 2 $steps "Setting up stable-diffusion.cpp image backends (app/backend/win/)"
+if (-not (Install-ImageEngine "cpu")) { Print-Fail "Cannot install the CPU backend."; Read-Host; exit 1 }
+if ($hasNvidia -and -not (Install-ImageEngine "cuda")) {
+    Print-Warn "The CUDA backend is not available. Continuing with the Vulkan backend."
 }
-
-if ($hasNvidia) {
-    Print-Step 2 $steps "Setting up stable-diffusion.cpp CUDA GPU backend (app/backend/win/cuda/)"
-    $backendDest = Join-Path $appDir "backend\win\cuda"
-    $backendExe  = Join-Path $backendDest "sd-cuda.exe"
-    $backendDll  = Join-Path $backendDest "stable-diffusion.dll"
-    $backendVersionFile = Join-Path $backendDest ".backend-version"
-    $expectedBackendVersion = "master-782-b290693-cuda12.8.1"
-    $installedBackendVersion = if (Test-Path $backendVersionFile) { (Get-Content $backendVersionFile -Raw).Trim() } else { "" }
-    $cudaBackendReady = $false
-    
-    if ((Test-Path $backendExe) -and (Test-Path $backendDll) -and ($installedBackendVersion -eq $expectedBackendVersion)) {
-        Print-OK "CUDA GPU backend binaries already ready."
-        $cudaBackendReady = $true
-    } else {
-        $backendZip = Join-Path $toolsDir "sd-cuda.zip"
-        New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-        if (Test-Path $backendDest) { Remove-Item $backendDest -Recurse -Force }
-        New-Item -ItemType Directory -Force -Path $backendDest | Out-Null
-
-        $ok = Invoke-RichDownload `
-            -Url  "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-782-b290693/sd-master-b290693-bin-win-cuda12-x64.zip" `
-            -Dest $backendZip `
-            -Label "stable-diffusion.cpp CUDA 12.8 Backend (Windows x64)"
-
-        if (-not $ok) {
-            Print-Warn "Cannot download CUDA backend binaries. Continuing with the Vulkan backend fallback."
-        } else {
-            $tempExt = Join-Path $toolsDir "sd-cuda-temp"
-            Expand-WithProgress -ZipPath $backendZip -Destination $tempExt -Label "CUDA Backend"
-            Remove-Item $backendZip -Force
-
-            # Move files and rename sd.exe/sd-server.exe to sd-cuda.exe
-            if (Test-Path $tempExt) {
-                $extractedExe = Join-Path $tempExt "bin\sd-server.exe"
-                if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "sd-server.exe" }
-                if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "bin\sd.exe" }
-                if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "sd.exe" }
-                
-                $extractedDll = Join-Path $tempExt "bin\stable-diffusion.dll"
-                if (-not (Test-Path $extractedDll)) { $extractedDll = Join-Path $tempExt "stable-diffusion.dll" }
-
-                if (Test-Path $extractedExe) { Copy-Item $extractedExe $backendExe -Force }
-                if (Test-Path $extractedDll) { Copy-Item $extractedDll $backendDll -Force }
-                
-                # Copy any other DLLs or EXEs
-                Get-ChildItem $tempExt -Filter "*.dll" -Recurse | ForEach-Object { Copy-Item $_.FullName $backendDest -Force }
-                Get-ChildItem $tempExt -Filter "*.exe" -Recurse | ForEach-Object {
-                    if ($_.FullName -ne $extractedExe) { Copy-Item $_.FullName $backendDest -Force }
-                }
-                Remove-Item $tempExt -Recurse -Force
-            }
-
-            if ((Test-Path $backendExe) -and (Test-Path $backendDll)) {
-                Print-OK "CUDA GPU backend binaries installed successfully!"
-                $cudaBackendReady = $true
-            } else {
-                Print-Warn "Failed to copy CUDA backend binaries. Continuing with the Vulkan backend fallback."
-            }
-        }
-    }
-
-    if ($cudaBackendReady) {
-        $cudaDllsExist = (Test-Path (Join-Path $backendDest "cublas64_12.dll")) -and `
-                         (Test-Path (Join-Path $backendDest "cublasLt64_12.dll")) -and `
-                         (Test-Path (Join-Path $backendDest "cudart64_12.dll"))
-
-        if (-not $cudaDllsExist) {
-            Print-Info "CUDA runtime DLLs are missing from backend folder. Downloading the matching portable CUDA 12.8 runtime..."
-            $dllZip = Join-Path $toolsDir "cuda-dlls.zip"
-            $ok = Invoke-RichDownload `
-                -Url  "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-782-b290693/cudart-sd-bin-win-cu12-x64.zip" `
-                -Dest $dllZip `
-                -Label "CUDA 12.8 Runtime DLLs (stable-diffusion.cpp)"
-
-            if ($ok) {
-                Expand-WithProgress -ZipPath $dllZip -Destination $backendDest -Label "CUDA Runtime DLLs"
-                Remove-Item $dllZip -Force
-                Print-OK "CUDA runtime DLLs set up successfully!"
-            } else {
-                Print-Warn "Could not download portable CUDA runtime DLLs automatically. If the app fails to start in CUDA mode, you may need to install the CUDA Toolkit manually."
-            }
-        }
-
-        $cudaDllsExist = (Test-Path (Join-Path $backendDest "cublas64_12.dll")) -and `
-                         (Test-Path (Join-Path $backendDest "cublasLt64_12.dll")) -and `
-                         (Test-Path (Join-Path $backendDest "cudart64_12.dll"))
-        if ($cudaDllsExist) {
-            Set-Content -Path $backendVersionFile -Value $expectedBackendVersion -Encoding ASCII
-        }
-    }
-
-    Print-Step 2 $steps "Setting up stable-diffusion.cpp Vulkan GPU backend for comparison (app/backend/win/vulkan/)"
-    $backendDest = Join-Path $appDir "backend\win\vulkan"
-    $backendExe  = Join-Path $backendDest "sd-vulkan.exe"
-    $backendDll  = Join-Path $backendDest "stable-diffusion.dll"
-    $backendVersionFile = Join-Path $backendDest ".backend-version"
-    $expectedBackendVersion = "master-685-19bdfe2"
-    $installedBackendVersion = if (Test-Path $backendVersionFile) { (Get-Content $backendVersionFile -Raw).Trim() } else { "" }
-
-    if ((Test-Path $backendExe) -and (Test-Path $backendDll) -and ($installedBackendVersion -eq $expectedBackendVersion)) {
-        Print-OK "Vulkan GPU backend binaries already ready."
-    } else {
-        $backendZip = Join-Path $toolsDir "sd-vulkan.zip"
-        New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-        if (Test-Path $backendDest) { Remove-Item $backendDest -Recurse -Force }
-        New-Item -ItemType Directory -Force -Path $backendDest | Out-Null
-
-        $ok = Invoke-RichDownload `
-            -Url  "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-685-19bdfe2/sd-master-19bdfe2-bin-win-vulkan-x64.zip" `
-            -Dest $backendZip `
-            -Label "stable-diffusion.cpp Vulkan Backend (Windows x64)"
-
-        if (-not $ok) { Print-Fail "Cannot download Vulkan backend binaries."; Read-Host; exit 1 }
-
-        $tempExt = Join-Path $toolsDir "sd-vulkan-temp"
-        Expand-WithProgress -ZipPath $backendZip -Destination $tempExt -Label "Vulkan Backend"
-        Remove-Item $backendZip -Force
-
-        if (Test-Path $tempExt) {
-            $extractedExe = Join-Path $tempExt "bin\sd-server.exe"
-            if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "sd-server.exe" }
-            if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "bin\sd.exe" }
-            if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "sd.exe" }
-
-            $extractedDll = Join-Path $tempExt "bin\stable-diffusion.dll"
-            if (-not (Test-Path $extractedDll)) { $extractedDll = Join-Path $tempExt "stable-diffusion.dll" }
-
-            if (Test-Path $extractedExe) { Copy-Item $extractedExe $backendExe -Force }
-            if (Test-Path $extractedDll) { Copy-Item $extractedDll $backendDll -Force }
-
-            Get-ChildItem $tempExt -Filter "*.dll" -Recurse | ForEach-Object { Copy-Item $_.FullName $backendDest -Force }
-            Get-ChildItem $tempExt -Filter "*.exe" -Recurse | ForEach-Object {
-                if ($_.FullName -ne $extractedExe) { Copy-Item $_.FullName $backendDest -Force }
-            }
-            Remove-Item $tempExt -Recurse -Force
-        }
-
-        if ((Test-Path $backendExe) -and (Test-Path $backendDll)) {
-            Set-Content -Path $backendVersionFile -Value $expectedBackendVersion -Encoding ASCII
-            Print-OK "Vulkan GPU backend binaries installed successfully!"
-        } else {
-            Print-Fail "Failed to copy backend binaries to app/backend/win/vulkan/."
-            Read-Host; exit 1
-        }
-    }
-} else {
-    Print-Step 2 $steps "Setting up stable-diffusion.cpp Vulkan GPU backend (app/backend/win/vulkan/)"
-    $backendDest = Join-Path $appDir "backend\win\vulkan"
-    $backendExe  = Join-Path $backendDest "sd-vulkan.exe"
-    $backendDll  = Join-Path $backendDest "stable-diffusion.dll"
-    $backendVersionFile = Join-Path $backendDest ".backend-version"
-    $expectedBackendVersion = "master-685-19bdfe2"
-    $installedBackendVersion = if (Test-Path $backendVersionFile) { (Get-Content $backendVersionFile -Raw).Trim() } else { "" }
-    
-    if ((Test-Path $backendExe) -and (Test-Path $backendDll) -and ($installedBackendVersion -eq $expectedBackendVersion)) {
-        Print-OK "Vulkan GPU backend binaries already ready."
-    } else {
-        $backendZip = Join-Path $toolsDir "sd-vulkan.zip"
-        New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-        if (Test-Path $backendDest) { Remove-Item $backendDest -Recurse -Force }
-        New-Item -ItemType Directory -Force -Path $backendDest | Out-Null
-
-        $ok = Invoke-RichDownload `
-            -Url  "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-685-19bdfe2/sd-master-19bdfe2-bin-win-vulkan-x64.zip" `
-            -Dest $backendZip `
-            -Label "stable-diffusion.cpp Vulkan Backend (Windows x64)"
-
-        if (-not $ok) { Print-Fail "Cannot download Vulkan backend binaries."; Read-Host; exit 1 }
-
-        $tempExt = Join-Path $toolsDir "sd-vulkan-temp"
-        Expand-WithProgress -ZipPath $backendZip -Destination $tempExt -Label "Vulkan Backend"
-        Remove-Item $backendZip -Force
-
-        # Move files and rename sd.exe/sd-server.exe to sd-vulkan.exe
-        if (Test-Path $tempExt) {
-            $extractedExe = Join-Path $tempExt "bin\sd-server.exe"
-            if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "sd-server.exe" }
-            if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "bin\sd.exe" }
-            if (-not (Test-Path $extractedExe)) { $extractedExe = Join-Path $tempExt "sd.exe" }
-            
-            $extractedDll = Join-Path $tempExt "bin\stable-diffusion.dll"
-            if (-not (Test-Path $extractedDll)) { $extractedDll = Join-Path $tempExt "stable-diffusion.dll" }
-
-            if (Test-Path $extractedExe) { Copy-Item $extractedExe $backendExe -Force }
-            if (Test-Path $extractedDll) { Copy-Item $extractedDll $backendDll -Force }
-            
-            # Copy any other DLLs or EXEs
-            Get-ChildItem $tempExt -Filter "*.dll" -Recurse | ForEach-Object { Copy-Item $_.FullName $backendDest -Force }
-            Get-ChildItem $tempExt -Filter "*.exe" -Recurse | ForEach-Object {
-                if ($_.FullName -ne $extractedExe) { Copy-Item $_.FullName $backendDest -Force }
-            }
-            Remove-Item $tempExt -Recurse -Force
-        }
-
-        if ((Test-Path $backendExe) -and (Test-Path $backendDll)) {
-            Set-Content -Path $backendVersionFile -Value $expectedBackendVersion -Encoding ASCII
-            Print-OK "Vulkan GPU backend binaries installed successfully!"
-        } else {
-            Print-Fail "Failed to copy backend binaries to app/backend/win/vulkan/."
-            Read-Host; exit 1
-        }
-    }
-}
+if (-not (Install-ImageEngine "vulkan")) { Print-Fail "Cannot install the Vulkan backend."; Read-Host; exit 1 }
 
 # ── Step 3: npm install ───────────────────────────────────────────────────────
 Print-Step 3 $steps "Setting up llama.cpp text backends (Vulkan + CPU)"
