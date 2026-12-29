@@ -12,6 +12,7 @@ const path     = require("path");
 const { spawn, spawnSync, execSync, exec, execFile } = require("child_process");
 const { comprehensiveWebSearch } = require("../search/core");
 const { detectModelKindCached } = require("./model-kind.cjs");
+const { componentsDir, findMultiFileModel, buildModelArgs, describeMissingComponents } = require("./multi-file-models.cjs");
 
 // HTTP keep-alive agent for llama-server (eliminates TCP handshake per request)
 const llmHttpAgent = new http.Agent({
@@ -3616,8 +3617,21 @@ function requestJson(url, payload = null, timeoutMs = 120000) {
   });
 }
 
+function isSameOriginRequest(req) {
+  try {
+    return new URL(req.headers.origin).host === req.headers.host;
+  } catch (_) {
+    return false;
+  }
+}
+
 function proxyImageBackendRequest(req, res) {
   const headers = { ...req.headers };
+  // Newer engines refuse requests whose Origin is not their own address. Drop it for the app's
+  // own page (served from this host); any other website keeps its Origin and stays blocked.
+  if (isSameOriginRequest(req)) {
+    for (const name of ["origin", "referer", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest"]) delete headers[name];
+  }
   delete headers.host;
   headers.host = `127.0.0.1:${PORT_BACKEND}`;
 
@@ -4738,6 +4752,11 @@ async function startBackend(settings = {}) {
         : "No compatible backend executable was found.";
     throw new Error(setupHint);
   }
+  const engineIssue = getEngineVersionIssue(currentSettings.model, backendPath, resolvedBackendType);
+  if (engineIssue) {
+    backendError = engineIssue;
+    throw new Error(engineIssue);
+  }
   const backendMode = getBackendMode(backendPath, currentSettings.useGpu, currentSettings.backendType);
   currentSettings.backendMode = backendMode;
   currentSettings.backendBinary = path.basename(backendPath);
@@ -4777,12 +4796,18 @@ async function startBackend(settings = {}) {
   } else {
     args = [
       "--listen-port", String(PORT_BACKEND),
-      "--model",       currentSettings.model,
+      ...buildModelArgs(currentSettings.model, MODELS),
       "--steps",       String(currentSettings.steps),
       "--cfg-scale",   String(currentSettings.cfgScale),
       "--sampling-method", currentSettings.sampler,
       "--threads",     String(runThreads),
     ];
+
+    // Pinning the weights to the GPU turns off the engine's automatic fit. Large multi-file models
+    // need it so parts can wait in normal RAM when the graphics card is small.
+    const gpuArgs = (device) => findMultiFileModel(currentSettings.model)
+      ? ["--backend", device]
+      : ["--backend", device, "--params-backend", device];
 
     if (requestedBackend === "cpu") {
       if (supportsFlags) {
@@ -4791,12 +4816,12 @@ async function startBackend(settings = {}) {
       args.push("--rng", "cpu", "--sampler-rng", "cpu");
   } else if (requestedBackend === "vulkan") {
     if (supportsFlags) {
-      args.push("--backend", selectedVulkanBackend, "--params-backend", selectedVulkanBackend);
+      args.push(...gpuArgs(selectedVulkanBackend));
     }
     args.push("--rng", "cpu", "--sampler-rng", "cpu");
   } else if (requestedBackend === "cuda") {
     if (supportsFlags) {
-      args.push("--backend", "cuda0", "--params-backend", "cuda0");
+      args.push(...gpuArgs("cuda0"));
     }
     args.push("--rng", "cuda", "--sampler-rng", "cuda");
   } else if (requestedBackend === "rocm") {
@@ -4816,7 +4841,8 @@ async function startBackend(settings = {}) {
   }
 
   if (requestedBackend !== "apple-npu") {
-    if (currentSettings.vaeTiling) {
+    // Tiled decoding leaves coloured streaks in Qwen Image 2.1 pictures
+    if (currentSettings.vaeTiling && !findMultiFileModel(currentSettings.model)) {
       args.push("--vae-tiling");
     }
     if (currentSettings.vaeOnCpu) {
@@ -4913,7 +4939,9 @@ async function startBackend(settings = {}) {
         };
       }
       
-      if (cleanLine.includes("generate_image") || cleanLine.includes("generating image")) {
+      const generationDone = cleanLine.includes("generate_image completed") || cleanLine.includes("DGL execution completed");
+      // Newer engine builds log "sampling started" / "sample completed" instead of "generating image" / "decoding"
+      if (!generationDone && (cleanLine.includes("generate_image") || cleanLine.includes("generating image") || cleanLine.includes("sampling started"))) {
         generationState.active = true;
         generationState.step = 0;
         generationState.steps = 0;
@@ -4921,7 +4949,7 @@ async function startBackend(settings = {}) {
         generationState.decoding = false;
       }
       
-      if (cleanLine.includes("decoding") && generationState.active) {
+      if ((cleanLine.includes("decoding") || cleanLine.includes("sample completed")) && generationState.active) {
         generationState.decoding = true;
       }
       
@@ -4935,7 +4963,7 @@ async function startBackend(settings = {}) {
         }
       }
       
-      if (cleanLine.includes("generate_image completed")) {
+      if (generationDone) {
         generationState.active = false;
         generationState.step = 0;
         generationState.steps = 0;
@@ -5077,11 +5105,35 @@ function startOpenVinoModelDownload(modelId) {
   });
 }
 
+// Same release as scripts/setup/setup.ps1 and setup.sh. Qwen Image 2.1 needs it.
+const IMAGE_ENGINE_RELEASE = "master-1352-400a530";
+const IMAGE_ENGINE_URL = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530";
+
+// Version stamp that setup writes next to each engine ("" for installs older than the stamps)
+function readImageEngineVersion(backendDir) {
+  try {
+    return fs.readFileSync(path.join(backendDir, ".backend-version"), "utf8").trim();
+  } catch (_) {
+    return "";
+  }
+}
+
+// Multi-file models crash older engines without a useful message, so explain it up front.
+function getEngineVersionIssue(modelPath, backendPath, backendType) {
+  const family = findMultiFileModel(modelPath);
+  if (!family || osPlatform === "darwin") return null;
+  if (readImageEngineVersion(path.dirname(backendPath)).includes(IMAGE_ENGINE_RELEASE)) return null;
+  if (osPlatform === "linux" && (backendType === "rocm" || backendType === "cuda")) {
+    return `${family.label} does not work with the installed ${backendType.toUpperCase()} image engine. Choose Vulkan in the image settings${backendType === "cuda" ? ", or run `bash scripts/setup/setup.sh` to update CUDA" : ""}.`;
+  }
+  return `${family.label} needs a newer image engine. Close the app, connect to the internet and start it again to update.`;
+}
+
 const IMAGE_BACKEND_DOWNLOADS = {
   "cpu": {
     id: "cpu",
     label: "CPU",
-    url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-782-b290693/sd-master-b290693-bin-win-cpu-x64.zip",
+    url: `${IMAGE_ENGINE_URL}/sd-master-400a530-bin-win-cpu-x64.zip`,
     destDir: path.join(ROOT, "app", "backend", "win", "cpu"),
     exeName: "sd-cpu.exe",
     requiredDll: "stable-diffusion.dll",
@@ -5089,7 +5141,7 @@ const IMAGE_BACKEND_DOWNLOADS = {
   "vulkan": {
     id: "vulkan",
     label: "Vulkan GPU",
-    url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-685-19bdfe2/sd-master-19bdfe2-bin-win-vulkan-x64.zip",
+    url: `${IMAGE_ENGINE_URL}/sd-master-400a530-bin-win-vulkan-x64.zip`,
     destDir: path.join(ROOT, "app", "backend", "win", "vulkan"),
     exeName: "sd-vulkan.exe",
     requiredDll: "stable-diffusion.dll",
@@ -5097,9 +5149,9 @@ const IMAGE_BACKEND_DOWNLOADS = {
   "cuda": {
     id: "cuda",
     label: "CUDA GPU",
-    url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-782-b290693/sd-master-b290693-bin-win-cuda12-x64.zip",
+    url: `${IMAGE_ENGINE_URL}/sd-master-400a530-bin-win-cuda12-x64.zip`,
     // The CUDA build does not bundle cudart64_12.dll / cublas; without it sd-cuda.exe fails to start.
-    runtimeUrl: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-782-b290693/cudart-sd-bin-win-cu12-x64.zip",
+    runtimeUrl: `${IMAGE_ENGINE_URL}/cudart-sd-bin-win-cu12-x64.zip`,
     destDir: path.join(ROOT, "app", "backend", "win", "cuda"),
     exeName: "sd-cuda.exe",
     requiredDll: "stable-diffusion.dll",
@@ -5294,6 +5346,7 @@ function startImageBackendDownload(backendId, redirectCount = 0, redirectUrl = "
             startImageBackendDownload(backend.id, 0, "", "runtime");
             return;
           }
+          fs.writeFileSync(path.join(backend.destDir, ".backend-version"), `${IMAGE_ENGINE_RELEASE}${backend.id === "cuda" ? "-cuda12.8.1" : ""}\n`);
           downloadState.active = false;
           downloadState.progress = 100;
           downloadState.downloadedBytes = downloadedBytes;
@@ -5696,6 +5749,8 @@ function getModelLoadIssue(modelPath) {
   if (size < 128 * 1024 * 1024) {
     return `${filename} is too small to be a complete image model (${formatBytes(size)}). Delete it and download/import it again.`;
   }
+
+  if (findMultiFileModel(modelPath)) return describeMissingComponents(modelPath, MODELS);
 
   if (ext === ".gguf") {
     const knownDiffusionOnlyGguf =
@@ -7125,8 +7180,10 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       if (downloadState.active && downloadState.filename) {
         files = files.filter(model => model.filename !== downloadState.filename);
       }
-      return json(res, 200, { models: files });
-    } catch (_) { return json(res, 200, { models: [] }); }
+      let components = [];
+      try { components = readdirVisible(componentsDir(MODELS)).filter((file) => !file.endsWith(".part")); } catch (_) {}
+      return json(res, 200, { models: files, components });
+    } catch (_) { return json(res, 200, { models: [], components: [] }); }
   }
 
   if (req.url === "/api/openvino-models" && req.method === "GET") {
@@ -7268,7 +7325,10 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     // startModelDownload only guards against concurrent downloads when no filename is passed.
     if (overrideFilename && downloadState.active) return json(res, 409, { ok: false, error: "Another model download is already active." });
 
-    startModelDownload(url, overrideFilename);
+    // Parts of a multi-file model (text encoder, VAE...) are kept out of the model list
+    const targetDir = body.component === true ? componentsDir(MODELS) : MODELS;
+    if (body.component === true) fs.mkdirSync(targetDir, { recursive: true });
+    startModelDownload(url, overrideFilename, targetDir);
     return json(res, 200, { ok: true, message: "Download started" });
   }
 

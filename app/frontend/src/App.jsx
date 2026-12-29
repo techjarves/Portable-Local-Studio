@@ -9,6 +9,7 @@ import SpeechTranscriber from "./components/SpeechTranscriber";
 import TextToSpeech from "./components/TextToSpeech";
 import { cleanupCandidates, formatBytes, getCleanupCandidates, getDiagnostics, getHardwareSpecs, getHealth, getTelemetry, getBackendOptions, getBackendStatus, listGeneratedOutputs, listLlmConversations, saveLlmConversation, deleteLlmConversation, listSpeechTranscriptions, deleteSpeechTranscription, listTtsOutputs, deleteTtsOutput } from "./services/api";
 import "./App.css";
+import { QWEN_DEFAULTS, isQwenImage21 } from "./utils/qwenImage.js";
 
 // Screens live in the URL hash (#/chat, #/chat/<id>, #/images, ...) so a refresh
 // reopens the same screen and the browser's back/forward buttons work.
@@ -656,6 +657,10 @@ function App() {
   useEffect(() => {
     if (activeModel) {
       const name = activeModel.toLowerCase();
+      if (!isQwenImage21(name)) {
+        // Qwen's sampler is not a good choice for the other models
+        setConstraints((prev) => (prev.sampler === QWEN_DEFAULTS.sampler ? { ...prev, sampler: "euler_a" } : prev));
+      }
       if (name.includes("lcm-dreamshaper-v7-fp16")) {
         setConstraints((prev) => ({
           ...prev,
@@ -667,6 +672,8 @@ function App() {
           backendType: "openvino-npu",
           useGpu: true,
         }));
+      } else if (isQwenImage21(name)) {
+        setConstraints((prev) => ({ ...prev, ...QWEN_DEFAULTS }));
       } else if (name.includes("flux") || name.includes("schnell")) {
         setConstraints((prev) => ({
           ...prev,

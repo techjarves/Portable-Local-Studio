@@ -1,5 +1,6 @@
 // Tauri API helper for desktop mode, falling back to HTTP/Mock in browser
 import { invoke } from "@tauri-apps/api/core";
+import { QWEN_SPEED_LORA, alignTo32, editSize, isQwenImage21, readImageSize, usesSpeedLora } from "../utils/qwenImage.js";
 
 // Helper to check if running inside Tauri desktop container
 export const isTauri = () => {
@@ -904,6 +905,16 @@ export async function listModelsFromDisk() {
   }
 }
 
+// Companion files of multi-file image models (text encoder, VAE, speed LoRA)
+export async function listImageComponents() {
+  try {
+    const data = await (await fetch("/api/models")).json();
+    return data.components || [];
+  } catch (_) {
+    return [];
+  }
+}
+
 export async function listOpenVinoModels() {
   const res = await fetch("/api/openvino-models");
   return await readJsonResponse(res, "The local server returned invalid OpenVINO model data.");
@@ -1010,6 +1021,29 @@ export async function generateImage(prompt, negativePrompt, constraints, activeM
     };
   }
 
+  if (isQwenImage21(activeModelName)) {
+    endpoint = `${baseUrl}/sdapi/v1/txt2img`;
+    genBody = {
+      prompt:          payload.prompt,
+      negative_prompt: payload.negative_prompt || " ",
+      width:           alignTo32(payload.width),
+      height:          alignTo32(payload.height),
+      steps:           payload.steps,
+      cfg_scale:       payload.cfg_scale,
+      seed:            payload.seed,
+      sampler_name:    payload.sampler || "er_sde",
+      scheduler:       "simple", // the model authors' setting; the engine default over-sharpens edits
+      batch_size:      1,
+    };
+    if (usesSpeedLora(payload.cfg_scale)) genBody.lora = [{ path: QWEN_SPEED_LORA, multiplier: 1.0 }];
+    // Editing: the photo is a reference the model looks at, not noise to start from
+    if (isImg2Img) {
+      genBody.extra_images = [String(payload.image).replace(/^data:[^;]+;base64,/, "")];
+      const photo = await readImageSize(payload.image);
+      if (photo?.width && photo?.height) Object.assign(genBody, editSize(photo.width, photo.height, payload.width, payload.height));
+    }
+  }
+
   // Attempt real HTTP call
   try {
     const response = await fetch(endpoint, {
@@ -1036,6 +1070,8 @@ export async function generateImage(prompt, negativePrompt, constraints, activeM
         return {
           image:        `data:image/png;base64,${normalizedB64}`,
           seed:         data.data?.[0]?.seed ?? payload.seed,
+          width:        genBody.width,
+          height:       genBody.height,
           duration_sec: durationSec,
         };
       }
@@ -1290,12 +1326,12 @@ export async function waitForServerReady(maxAttempts = 30) {
 }
 
 // Start model file download from a URL on the server
-export async function downloadModel(url, filename = null) {
+export async function downloadModel(url, filename = null, { component = false } = {}) {
   try {
     const res = await fetch("/api/download-model", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, filename })
+      body: JSON.stringify({ url, filename, component })
     });
     return await res.json();
   } catch (e) {

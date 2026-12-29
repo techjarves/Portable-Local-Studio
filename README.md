@@ -128,7 +128,8 @@ The app is designed around single-file local models that can be loaded directly 
 | Single-file SD/SDXL GGUF checkpoints | Limited | `app/models/` | Only complete single-file checkpoints are supported. |
 | OpenVINO image model folders | Intel NPU only | `app/openvino-models/` | Download from the Model Manager after running the OpenVINO setup. |
 | CoreML image models | Apple Silicon only | `app/models/` | Requires macOS on Apple Silicon and the CoreML setup path. |
-| Flux, HiDream, Hunyuan, Wan, Qwen Image, Z-Image workflows | No | N/A | These usually require separate diffusion, VAE, and text encoder files and are not one-click checkpoint loads in this app. |
+| Qwen Image 2.1 | Windows x64, Linux x86_64 (CPU, Vulkan, CUDA), macOS 26+ (Apple Silicon) | Model Manager download | Creates images and edits photos. Five files, about 11.6 GB. Non-commercial license (Qwen Research License). On Windows and Linux, existing installs update their image engine at the next launch. The Linux ROCm backend does not support it; use Vulkan on AMD cards. |
+| Flux, HiDream, Hunyuan, Wan, other Qwen Image versions, Z-Image workflows | No | N/A | These usually require separate diffusion, VAE, and text encoder files and are not one-click checkpoint loads in this app. |
 | LoRA, ControlNet, VAE-only, text-encoder-only, or diffusion-only files | No | N/A | Companion files are not loaded as standalone image models. |
 
 Known-good image models available from the Model Manager:

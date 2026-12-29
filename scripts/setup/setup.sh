@@ -44,9 +44,18 @@ else
 fi
 
 # Release pins
-SD_RELEASE="master-685-19bdfe2"
+SD_RELEASE="master-1352-400a530"
 SD_SHORT_HASH="${SD_RELEASE##*-}"
 SD_BASE_URL="https://github.com/leejet/stable-diffusion.cpp/releases/download/$SD_RELEASE"
+# Installs made before version stamps existed run this release. It is also the last one that
+# starts on macOS versions before 26, and the ROCm build tested with this app.
+SD_LEGACY_RELEASE="master-685-19bdfe2"
+SD_MAC_RELEASE="$SD_RELEASE"
+SD_MAC_BUILD_OS="26.7.3"
+if [[ "$(uname -s)" == "Darwin" && "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]]; then
+  SD_MAC_RELEASE="$SD_LEGACY_RELEASE"
+  SD_MAC_BUILD_OS="15.7.7"
+fi
 NODE_VERSION="22.12.0"
 
 if [[ "$PLATFORM" == "Darwin" ]]; then
@@ -64,8 +73,12 @@ NODE_URL="https://nodejs.org/dist/v${NODE_VERSION}/$NODE_TARBALL"
 
 # Flags
 MAX_PERF=0
+IMAGE_ENGINE_ONLY=0
 if [[ "${1:-}" == "--max-perf" ]]; then
   MAX_PERF=1
+elif [[ "${1:-}" == "--image-engine-only" ]]; then
+  # Used by update-image.sh: update installed Linux image engines and nothing else
+  IMAGE_ENGINE_ONLY=1
 fi
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
@@ -312,8 +325,82 @@ copy_binaries_from_extracted() {
     esac
   done < <(find "$extracted_dir" -type f \( -name "sd" -o -name "sd-cli" -o -name "sd-server" \) -print0 2>/dev/null)
 
-  # Copy any .so files
-  find "$extracted_dir" -type f -name "*.so" -exec cp {} "$dest_dir/" \; 2>/dev/null || true
+  # Copy the shared libraries under the names programs load: libname.so and libname.so.1.
+  # Some archives store those names as symlinks. Depending on the extractor they arrive as real
+  # links or as tiny text files holding the target name, so resolve both to the real library.
+  # Real copies are used because USB drives (exFAT) cannot hold symlinks.
+  local lib target hops
+  while IFS= read -r -d '' lib; do
+    target="$lib"
+    hops=0
+    while [[ $hops -lt 5 && ! -L "$target" && "$(wc -c < "$target")" -lt 200 ]]; do
+      target="$(dirname "$target")/$(cat "$target")"
+      hops=$((hops + 1))
+      [[ -f "$target" ]] || break
+    done
+    if [[ -f "$target" ]]; then
+      cp -L "$target" "$dest_dir/$(basename "$lib")" || return 1
+    fi
+  done < <(find "$extracted_dir" \( -type f -o -type l \) \( -name "*.so" -o -name "*.so.[0-9]" -o -name "*.so.[0-9][0-9]" \) -print0 2>/dev/null)
+}
+
+image_engine_version() {
+  cat "$BACKEND_DIR/$1/.backend-version" 2>/dev/null || true
+}
+
+# Install or update one Linux image engine. The new files are prepared and checked in a
+# separate folder first, so a failed download or an unusable build never replaces a working engine.
+install_linux_image_engine() {
+  local id="$1" archive_suffix="$2" label="$3" reject_pattern="${4:-}"
+  local dir="$BACKEND_DIR/$id"
+  local staging="$BACKEND_DIR/.$id-new"
+  local zip="$TOOLS_DIR/sd-$id.zip"
+  local skip_marker="$BACKEND_DIR/.$id-update-skipped"
+  local old_works=0
+
+  if linux_backend_is_healthy "$dir/sd-server-$id" "$dir" "$reject_pattern"; then
+    old_works=1
+    case "$(image_engine_version "$id")" in
+      "$SD_RELEASE") print_ok "$label already ready."; return 0 ;;
+      source-*) print_ok "$label was built on this computer; keeping it."; return 0 ;;
+    esac
+    if [[ $IMAGE_ENGINE_ONLY -eq 1 && "$(cat "$skip_marker" 2>/dev/null || true)" == "$SD_RELEASE" ]]; then
+      return 0
+    fi
+  fi
+
+  rm -rf "$staging"
+  mkdir -p "$staging" "$TOOLS_DIR"
+  if ! download_file "$SD_BASE_URL/sd-master-${SD_SHORT_HASH}-bin-Linux-Ubuntu-24.04-x86_64${archive_suffix}.zip" "$zip" "stable-diffusion.cpp $label (Linux x86_64)" ||
+     ! extract_zip "$zip" "$staging/extracted" "$label"; then
+    rm -rf "$staging" "$zip"
+    return 1
+  fi
+  rm -f "$zip"
+  if ! copy_binaries_from_extracted "$staging/extracted" "$staging" "sd-$id" "sd-server-$id"; then
+    rm -rf "$staging"
+    print_fail "Could not copy the $label files. Check the free disk space."
+    return 1
+  fi
+  rm -rf "$staging/extracted"
+  chmod +x "$staging/sd-$id" "$staging/sd-server-$id" 2>/dev/null || true
+
+  if ! linux_backend_is_healthy "$staging/sd-server-$id" "$staging" "$reject_pattern"; then
+    rm -rf "$staging"
+    if [[ $old_works -eq 1 ]]; then
+      print_warn "The new $label does not start on this system. Keeping the installed version."
+      echo "$SD_RELEASE" > "$skip_marker"
+      return 0
+    fi
+    print_warn "The $label does not start on this system. A required library may be missing."
+    return 1
+  fi
+
+  echo "$SD_RELEASE" > "$staging/.backend-version"
+  rm -rf "$dir"
+  mv "$staging" "$dir"
+  rm -f "$skip_marker"
+  print_ok "$label installed."
 }
 
 copy_macos_backend_from_extracted() {
@@ -339,6 +426,19 @@ copy_macos_backend_from_extracted() {
 }
 
 # ════════════════════════════════════════════════════════════════════════════
+if [[ $IMAGE_ENGINE_ONLY -eq 1 ]]; then
+  [[ "$PLATFORM" == "Linux" ]] || exit 0
+  check_linux_runtime_abi && check_linux_runtime_dependencies || exit 1
+  UPDATE_FAILED=0
+  if [[ -d "$BACKEND_DIR/cpu" ]]; then
+    install_linux_image_engine "cpu" "" "CPU Backend" || UPDATE_FAILED=1
+  fi
+  if [[ -d "$BACKEND_DIR/vulkan" ]] && has_linux_shared_library "libvulkan.so.1"; then
+    install_linux_image_engine "vulkan" "-vulkan" "Vulkan Backend" "hipblas|rocblas|amdhip" || UPDATE_FAILED=1
+  fi
+  exit $UPDATE_FAILED
+fi
+
 print_header
 
 if [[ "$PLATFORM" == "Linux" ]]; then
@@ -433,14 +533,16 @@ if [[ "$PLATFORM" == "Darwin" ]]; then
   fi
 
   MAC_BACKEND="$BACKEND_DIR/sd"
-  if [[ -x "$MAC_BACKEND" ]]; then
+  MAC_VERSION_FILE="$BACKEND_DIR/version.txt"
+  if [[ -x "$MAC_BACKEND" && "$(cat "$MAC_VERSION_FILE" 2>/dev/null || echo "$SD_LEGACY_RELEASE")" == "$SD_MAC_RELEASE" ]]; then
     print_ok "macOS Metal backend already ready."
   else
     MAC_ZIP="$TOOLS_DIR/sd-mac-metal.zip"
-    download_file "$SD_BASE_URL/sd-master-${SD_SHORT_HASH}-bin-Darwin-macOS-15.7.7-arm64.zip" "$MAC_ZIP" "stable-diffusion.cpp Metal Backend (macOS arm64)"
+    download_file "https://github.com/leejet/stable-diffusion.cpp/releases/download/$SD_MAC_RELEASE/sd-master-${SD_MAC_RELEASE##*-}-bin-Darwin-macOS-${SD_MAC_BUILD_OS}-arm64.zip" "$MAC_ZIP" "stable-diffusion.cpp Metal Backend (macOS arm64)"
     extract_zip "$MAC_ZIP" "$BACKEND_DIR/extracted" "macOS Metal Backend"
     rm -f "$MAC_ZIP"
     copy_macos_backend_from_extracted "$BACKEND_DIR/extracted" "$BACKEND_DIR"
+    echo "$SD_MAC_RELEASE" > "$MAC_VERSION_FILE"
     rm -rf "$BACKEND_DIR/extracted"
     print_ok "macOS Metal backend installed."
   fi
@@ -472,44 +574,19 @@ else
   print_step 2 $TOTAL_STEPS "Detecting GPU vendor: ${VENDOR:-none}"
 
 # CPU backend (always)
-CPU_BACKEND_DIR="$BACKEND_DIR/cpu"
-if ! linux_backend_is_healthy "$CPU_BACKEND_DIR/sd-server-cpu" "$CPU_BACKEND_DIR"; then
-  mkdir -p "$CPU_BACKEND_DIR"
-  rm -rf "$CPU_BACKEND_DIR/extracted"
-  rm -f "$CPU_BACKEND_DIR"/sd-cpu "$CPU_BACKEND_DIR"/sd-server-cpu "$CPU_BACKEND_DIR"/*.so
-  CPU_ZIP="$TOOLS_DIR/sd-cpu.zip"
-  download_file "$SD_BASE_URL/sd-master-${SD_SHORT_HASH}-bin-Linux-Ubuntu-24.04-x86_64.zip" "$CPU_ZIP" "stable-diffusion.cpp CPU Backend (Linux x86_64)"
-  extract_zip "$CPU_ZIP" "$CPU_BACKEND_DIR/extracted" "CPU Backend"
-  rm -f "$CPU_ZIP"
-  copy_binaries_from_extracted "$CPU_BACKEND_DIR/extracted" "$CPU_BACKEND_DIR" "sd-cpu" "sd-server-cpu"
-  rm -rf "$CPU_BACKEND_DIR/extracted"
-  print_ok "CPU backend installed."
-else
-  print_ok "CPU backend already ready."
+if ! install_linux_image_engine "cpu" "" "CPU Backend"; then
+  print_fail "Could not install the CPU backend. Check your internet connection and run setup again."
+  exit 1
 fi
-chmod +x "$CPU_BACKEND_DIR/sd-cpu" "$CPU_BACKEND_DIR/sd-server-cpu" 2>/dev/null || true
 
 # Vulkan backend (always - cross-vendor GPU fallback)
-VULKAN_BACKEND_DIR="$BACKEND_DIR/vulkan"
 if ! has_linux_shared_library "libvulkan.so.1"; then
   print_warn "Vulkan runtime library libvulkan.so.1 is missing; the CPU backend will remain available."
   print_info "Ubuntu/Debian: sudo apt-get install -y libvulkan1 mesa-vulkan-drivers"
   print_info "Fedora: sudo dnf install vulkan-loader mesa-vulkan-drivers"
-elif ! linux_backend_is_healthy "$VULKAN_BACKEND_DIR/sd-server-vulkan" "$VULKAN_BACKEND_DIR" "hipblas|rocblas|amdhip"; then
-  mkdir -p "$VULKAN_BACKEND_DIR"
-  rm -rf "$VULKAN_BACKEND_DIR/extracted"
-  rm -f "$VULKAN_BACKEND_DIR"/sd-vulkan "$VULKAN_BACKEND_DIR"/sd-server-vulkan "$VULKAN_BACKEND_DIR"/*.so
-  VULKAN_ZIP="$TOOLS_DIR/sd-vulkan.zip"
-  download_file "$SD_BASE_URL/sd-master-${SD_SHORT_HASH}-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip" "$VULKAN_ZIP" "stable-diffusion.cpp Vulkan Backend (Linux x86_64)"
-  extract_zip "$VULKAN_ZIP" "$VULKAN_BACKEND_DIR/extracted" "Vulkan Backend"
-  rm -f "$VULKAN_ZIP"
-  copy_binaries_from_extracted "$VULKAN_BACKEND_DIR/extracted" "$VULKAN_BACKEND_DIR" "sd-vulkan" "sd-server-vulkan"
-  rm -rf "$VULKAN_BACKEND_DIR/extracted"
-  print_ok "Vulkan backend installed."
-else
-  print_ok "Vulkan backend already ready."
+elif ! install_linux_image_engine "vulkan" "-vulkan" "Vulkan Backend" "hipblas|rocblas|amdhip"; then
+  print_warn "Could not install the Vulkan backend; the CPU backend will remain available."
 fi
-chmod +x "$VULKAN_BACKEND_DIR/sd-vulkan" "$VULKAN_BACKEND_DIR/sd-server-vulkan" 2>/dev/null || true
 
 # ROCm backend (optional --max-perf, or auto-detected AMD)
 ROCM_BACKEND_DIR="$BACKEND_DIR/rocm"
@@ -518,10 +595,11 @@ if [[ $MAX_PERF -eq 1 ]] && [[ "$VENDOR" == "amd" || "$VENDOR" == "" ]]; then
     mkdir -p "$ROCM_BACKEND_DIR"
     ROCM_ZIP="$TOOLS_DIR/sd-rocm.zip"
     print_warn "ROCm backend is ~1.2 GB. This may take a while..."
-    download_file "$SD_BASE_URL/sd-master-${SD_SHORT_HASH}-bin-Linux-Ubuntu-24.04-x86_64-rocm-7.13.0.zip" "$ROCM_ZIP" "stable-diffusion.cpp ROCm Backend (Linux x86_64)"
+    download_file "https://github.com/leejet/stable-diffusion.cpp/releases/download/$SD_LEGACY_RELEASE/sd-master-${SD_LEGACY_RELEASE##*-}-bin-Linux-Ubuntu-24.04-x86_64-rocm-7.13.0.zip" "$ROCM_ZIP" "stable-diffusion.cpp ROCm Backend (Linux x86_64)"
     extract_zip "$ROCM_ZIP" "$ROCM_BACKEND_DIR/extracted" "ROCm Backend"
     rm -f "$ROCM_ZIP"
     copy_binaries_from_extracted "$ROCM_BACKEND_DIR/extracted" "$ROCM_BACKEND_DIR" "sd-rocm" "sd-server-rocm"
+    echo "$SD_LEGACY_RELEASE" > "$ROCM_BACKEND_DIR/.backend-version"
     rm -rf "$ROCM_BACKEND_DIR/extracted"
     print_ok "ROCm backend installed."
   else
@@ -533,14 +611,15 @@ fi
 # CUDA backend on Linux: ask user, download prebuilt first, and compile from source as a fallback.
 CUDA_BACKEND_DIR="$BACKEND_DIR/cuda"
 if [[ "$VENDOR" == "nvidia" ]]; then
-  if [[ ! -f "$CUDA_BACKEND_DIR/sd-cuda" || ! -f "$CUDA_BACKEND_DIR/sd-server-cuda" ]]; then
+  CUDA_VERSION="$(image_engine_version cuda)"
+  if [[ ! -f "$CUDA_BACKEND_DIR/sd-cuda" || ! -f "$CUDA_BACKEND_DIR/sd-server-cuda" || ( "$CUDA_VERSION" != "$SD_RELEASE" && "$CUDA_VERSION" != source-* ) ]]; then
     echo ""
     echo "  ============================================================"
     echo "   NVIDIA GPU Detected"
     echo "  ============================================================"
     echo "   To get the best performance, you can use the CUDA backend."
-    echo "   Setting this up can download a prebuilt binary or compile from"
-    echo "   source (which takes 10-15 minutes)."
+    echo "   This downloads the official build (about 1.1 GB). If it does not run"
+    echo "   here, setup compiles it from source (which takes 10-15 minutes)."
     echo ""
     echo "   Alternatively, you can use the Vulkan backend which is already"
     echo "   installed and runs immediately (recommended for GTX cards)."
@@ -556,28 +635,11 @@ if [[ "$VENDOR" == "nvidia" ]]; then
     
     if [[ "$CHOOSE_CUDA" =~ ^[Yy]$ ]]; then
       TRY_DOWNLOAD=1
-      PREBUILT_URL="https://github.com/leaxer-ai/leaxer-stable-diffusion/releases/download/v0.1.0/sd-server-x86_64-unknown-linux-gnu-cuda"
-      PREBUILT_CLI_URL="https://github.com/leaxer-ai/leaxer-stable-diffusion/releases/download/v0.1.0/sd-x86_64-unknown-linux-gnu-cuda"
-      
-      mkdir -p "$CUDA_BACKEND_DIR"
-      
-      print_info "Attempting to download prebuilt CUDA binary..."
-      if download_file "$PREBUILT_URL" "$CUDA_BACKEND_DIR/sd-server-cuda" "Prebuilt Linux CUDA Server" && \
-         download_file "$PREBUILT_CLI_URL" "$CUDA_BACKEND_DIR/sd-cuda" "Prebuilt Linux CUDA CLI"; then
-        
-        chmod +x "$CUDA_BACKEND_DIR/sd-server-cuda" "$CUDA_BACKEND_DIR/sd-cuda" 2>/dev/null || true
-        
-        print_info "Testing downloaded prebuilt CUDA binary..."
-        if "$CUDA_BACKEND_DIR/sd-server-cuda" --help >/dev/null 2>&1; then
-          print_ok "Prebuilt CUDA binary verified and works! Skipping compilation."
-          TRY_DOWNLOAD=0
-        else
-          print_warn "Prebuilt CUDA binary failed verification test (missing libraries or library mismatch)."
-          rm -f "$CUDA_BACKEND_DIR/sd-server-cuda" "$CUDA_BACKEND_DIR/sd-cuda"
-        fi
+
+      if install_linux_image_engine "cuda" "-cuda12" "CUDA Backend"; then
+        TRY_DOWNLOAD=0
       else
-        print_warn "Failed to download prebuilt CUDA binary."
-        rm -f "$CUDA_BACKEND_DIR/sd-server-cuda" "$CUDA_BACKEND_DIR/sd-cuda"
+        print_warn "The official CUDA build could not be installed."
       fi
       
       if [[ $TRY_DOWNLOAD -eq 1 ]]; then
@@ -623,10 +685,9 @@ if [[ "$VENDOR" == "nvidia" ]]; then
               cp bin/sd-cli "$CUDA_BACKEND_DIR/sd-cli-cuda"
             fi
             
-            SO_PATH_CUDA=$(find . -name "libstable-diffusion.so" | head -n 1)
-            if [[ -n "$SO_PATH_CUDA" ]]; then
-              cp "$SO_PATH_CUDA" "$CUDA_BACKEND_DIR/"
-            fi
+            find . -type f \( -name "*.so" -o -name "*.so.*" \) -exec cp {} "$CUDA_BACKEND_DIR/" \;
+            find . -type l -name "*.so.[0-9]" -exec cp -L {} "$CUDA_BACKEND_DIR/" \;
+            echo "source-$SD_RELEASE" > "$CUDA_BACKEND_DIR/.backend-version"
             
             chmod +x "$CUDA_BACKEND_DIR/sd-cuda" "$CUDA_BACKEND_DIR/sd-server-cuda" 2>/dev/null || true
             if [[ -f "$CUDA_BACKEND_DIR/sd-cli-cuda" ]]; then

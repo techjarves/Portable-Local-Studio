@@ -158,6 +158,10 @@ fi
 if [[ ! -x "$BACKEND_PATH" ]]; then
   SETUP_REASON="No macOS Metal backend binary is installed."
 fi
+# Same release as SD_MAC_RELEASE in scripts/setup/setup.sh (needed for Qwen Image 2.1)
+if [[ -x "$BACKEND_PATH" && "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 && "$(cat "$APP_DIR/backend/mac/version.txt" 2>/dev/null)" != "master-1352-400a530" ]]; then
+  SETUP_REASON="The image engine has an update."
+fi
 if [[ ! -x "$LLM_BACKEND_PATH" ]]; then
   SETUP_REASON="No macOS llama.cpp text backend is installed."
 fi
