@@ -195,10 +195,21 @@ extract_tarxz() {
 }
 
 detect_gpu_vendor() {
+  # Prefer NVIDIA when its driver can enumerate a GPU, even on mixed-GPU systems.
+  if command -v nvidia-smi >/dev/null 2>&1 &&
+     nvidia-smi -L 2>/dev/null | grep -E '^GPU [0-9]+:' >/dev/null; then
+    echo "nvidia"
+    return 0
+  fi
+
   local vendor=""
   if [[ -d /sys/bus/pci/devices ]]; then
     for vfile in /sys/bus/pci/devices/*/vendor; do
       if [[ -f "$vfile" ]]; then
+        # Only inspect display controllers, not CPU/chipset PCI devices.
+        local class
+        class="$(cat "${vfile%/vendor}/class" 2>/dev/null || true)"
+        [[ "$class" == 0x03* ]] || continue
         local vid
         vid="$(cat "$vfile" 2>/dev/null || true)"
         case "$vid" in

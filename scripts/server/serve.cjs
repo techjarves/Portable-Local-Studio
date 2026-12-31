@@ -3424,6 +3424,27 @@ function backendAccepts(binaryPath, backendName) {
       const existing = spawnEnv.DYLD_LIBRARY_PATH || "";
       spawnEnv.DYLD_LIBRARY_PATH = dir + (existing ? ":" + existing : "");
     }
+    // Newer Linux image engines can enumerate devices without loading a model.
+    // Keep the legacy probe for older binaries that do not support this option.
+    if (osPlatform === "linux" && ["cuda", "vulkan"].includes(backendName)) {
+      const devices = spawnSync(binaryPath, ["--list-devices"], {
+        env: spawnEnv, encoding: "utf8", timeout: 10000,
+      });
+      const listed = `${devices.stdout || ""}\n${devices.stderr || ""}`;
+      const names = listed.split(/\r?\n/)
+        .map(line => line.match(/^(\S+)\t/))
+        .filter(Boolean)
+        .map(match => match[1].toLowerCase());
+      if (devices.status === 0 && names.length > 0) {
+        if (names.includes(cliBackendName.toLowerCase())) {
+          backendSupportsFlags[binaryPath] = true;
+          return true;
+        }
+        backendValidationErrors[binaryPath] = `The backend started but did not list the ${cliBackendName} device.`;
+        return false;
+      }
+    }
+
     let result = spawnSync(binaryPath, probeArgs, { env: spawnEnv, encoding: "utf8", timeout: 5000 });
     let output = `${result.stdout || ""}\n${result.stderr || ""}`;
     const unsignedExitCode = Number(result.status) >>> 0;
